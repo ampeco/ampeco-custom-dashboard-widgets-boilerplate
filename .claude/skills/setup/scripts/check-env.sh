@@ -28,6 +28,11 @@ if [ -f ".env" ]; then
     else
         echo "env_WIDGET_ORIGIN=not_set"
     fi
+    if grep -qi "^REQUIRE_IMPERSONATION=true" .env 2>/dev/null; then
+        echo "env_REQUIRE_IMPERSONATION=set"
+    else
+        echo "env_REQUIRE_IMPERSONATION=not_set"
+    fi
 else
     echo "env_file=not_found"
 fi

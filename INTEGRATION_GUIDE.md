@@ -66,7 +66,9 @@ If you select any sandbox option and use postMessage delivery, **Allow Same Orig
 
 ### Step 3: Enable Impersonation
 
-**Important:** Enable "Admin user impersonation" to allow your widget to make API calls with the admin user's permissions.
+**Important:** Enable **Enable admin user impersonation** so that the widget's API calls act as the admin who is viewing it, and AMPECO filters the data by that admin's permissions.
+
+With it off, AMPECO still accepts the widget's calls, but acts as the admin who owns `AMPECO_API_TOKEN`. Every admin who can see the widget then reads and changes data with that admin's permissions, whatever their own. Set `REQUIRE_IMPERSONATION=true` (see [Environment Variables](#environment-variables)) so the widget refuses to make those calls.
 
 ## Widget Configuration
 
@@ -78,12 +80,20 @@ Set the following in your deployment platform:
 AMPECO_BASE_DOMAIN=demo.charge.ampeco.tech
 AMPECO_API_TOKEN=sk_live_your_token_here
 WIDGET_ORIGIN=https://your-widget.com
+REQUIRE_IMPERSONATION=true
 ```
 
 `WIDGET_ORIGIN` is the widget's own public origin: the scheme, host and port of the **URL to embed**, without a path. AMPECO puts this origin in the `aud` (audience) claim of every JWT it issues for the widget.
 
 - **Set (recommended):** a token is accepted only when its audience equals `WIDGET_ORIGIN`. A token issued for another widget is rejected with HTTP 401. There is no exemption for `localhost` or development mode.
 - **Not set:** the widget keeps the audience check of versions before 0.6.0, which takes the expected audience from the request and does not check it on `localhost` or in development mode. The server logs a warning at startup. Use this only to keep an existing deployment running until you add the setting.
+
+`REQUIRE_IMPERSONATION` decides what the widget does when its **Enable admin user impersonation** setting is off.
+
+- **`true` (recommended):** the widget does not call AMPECO at all. `/api/*` answers HTTP 403 with `{ "error": "Turn on \"Enable admin user impersonation\" in this widget's settings." }`, and the page shows that message. The check sits in the API client, so it covers the `/api` proxy and any Server Component that uses `getApiService()`
+- **Not set:** the widget calls AMPECO as before, with the permissions of the admin who owns `AMPECO_API_TOKEN`. The server logs a warning at startup. Use this only to keep an existing deployment running until you add the setting, or for a widget that is meant to show the same data to every admin, whatever their permissions
+
+With `REQUIRE_IMPERSONATION=true`, a token passed to `getApiService().request()` through the `jwtToken` option is used only when it is the token the middleware verified for that request. That token's `impersonate` claim is the only one the widget has checked.
 
 `TENANT_URL_SCHEME` is optional and defaults to `https`. Set it to `http` only when the tenant runs on a local development stack without TLS. The widget then reaches the tenant, checks the JWT issuer and accepts postMessage tokens over `http://{AMPECO_BASE_DOMAIN}`, and allows that origin to embed it. The server logs a warning at startup. Never use it against a hosted tenant: the signing keys and the API token would travel unencrypted.
 
@@ -185,6 +195,7 @@ ampeco-custom-widget-template/
    - `AMPECO_BASE_DOMAIN` - Your AMPECO tenant domain (e.g., `demo.charge.ampeco.tech`)
    - `AMPECO_API_TOKEN` - Your AMPECO API token (from Settings > API Tokens)
    - `WIDGET_ORIGIN` - `http://localhost:3000` (the origin of the **URL to embed** you register for local development)
+   - `REQUIRE_IMPERSONATION` - `true`, so the widget refuses API calls when the widget's impersonation setting is off
    - `NODE_ENV` - development
 
 4. **Start development server**
@@ -304,9 +315,8 @@ Before deploying, test your widget locally:
 
    - Open browser DevTools → Network tab
    - Look for requests to `/api/` routes
-   - Check Authorization header:
-     - Should be: `Bearer {api_token}:{jwt_token}` (when `impersonate: true`)
-     - Or: `Bearer {api_token}` (when impersonation disabled)
+   - Check Authorization header: it is `Bearer {api_token}:{jwt_token}` on every call
+   - With `REQUIRE_IMPERSONATION=true` and the widget's impersonation setting off, there is no call to AMPECO at all: the `/api` request answers 403 and the page shows the message naming the setting
 
 2. **Test data filtering**:
 
@@ -411,7 +421,7 @@ Before deploying, test your widget locally:
 ### Common Issues to Check
 
 - ✅ JWT token present in URL
-- ✅ `impersonate: true` in JWT payload
+- ✅ `impersonate: true` in JWT payload (otherwise data is not filtered by the viewing admin's permissions)
 - ✅ Authorization header format correct
 - ✅ API endpoints use `/public-api/resources/` prefix
 - ✅ CORS headers allow AMPECO domains
@@ -1099,17 +1109,13 @@ GET /public-api/resources/evses/v2.1/{id}
 
 ### Authorization Header
 
-When `impersonate: true` in JWT:
+Every call carries both tokens:
 
 ```http
 Authorization: Bearer {api_token}:{jwt_token}
 ```
 
-Otherwise:
-
-```http
-Authorization: Bearer {api_token}
-```
+AMPECO accepts this header whether or not the widget has **Enable admin user impersonation** on. With it on, AMPECO acts as the admin viewing the widget. With it off, AMPECO acts as the admin who owns the API token — which is the call `REQUIRE_IMPERSONATION=true` refuses to make.
 
 ### Complete API Documentation
 
@@ -1129,32 +1135,39 @@ For full API reference, see: <https://developers.ampeco.com/>
 
 ❌ **Never skip validation for "testing"**
 
-### 2. API Token Security
+### 2. Impersonation
+
+✅ **Set `REQUIRE_IMPERSONATION=true`**
+
+- With the widget's **Enable admin user impersonation** setting off, AMPECO acts as the admin who owns `AMPECO_API_TOKEN`, so every admin who can see the widget reads and changes data with that admin's permissions
+- Leave it unset only for a widget that is meant to show the same data to every admin, whatever their permissions
+
+### 3. API Token Security
 
 ✅ **Store API token in environment variables**
 ✅ **Never commit tokens to version control**
 ✅ **Rotate tokens regularly**
 ✅ **Never log API tokens or JWT tokens**
 
-### 3. Input Validation
+### 4. Input Validation
 
 ✅ **Validate all user inputs**
 ✅ **Sanitize data before API calls**
 ✅ **Use TypeScript for type safety**
 
-### 4. HTTPS
+### 5. HTTPS
 
 ✅ **Always use HTTPS in production**
 ✅ **Enforce HTTPS redirects**
 ✅ **Use secure cookies**
 
-### 5. CSP Headers
+### 6. CSP Headers
 
 ✅ **Configure Content Security Policy**
 ✅ **Allow only necessary sources**
 ✅ **Restrict frame-ancestors to AMPECO domains**
 
-### 6. General Security Practices
+### 7. General Security Practices
 
 ✅ **Always validate JWT tokens before processing**
 ✅ **Keep dependencies updated** (`npm audit`)
@@ -1267,6 +1280,17 @@ export function Dashboard() {
 4. Check API endpoint URL is correct (use `/public-api/resources/`)
 5. Check if the API endpoint is correct and accessible
 
+### Widget Asks for Impersonation to Be Turned On
+
+**Symptoms:** The page shows `Turn on "Enable admin user impersonation" in this widget's settings.`, and `/api/*` answers HTTP 403
+
+**Cause:** `REQUIRE_IMPERSONATION=true` and the widget token's `impersonate` claim is false, so the widget did not call AMPECO.
+
+**Solutions:**
+
+1. Edit the widget in AMPECO and tick **Enable admin user impersonation**, then reload the back office page so a new token is issued
+2. If the widget is meant to show the same data to every admin, whatever their permissions, remove `REQUIRE_IMPERSONATION` from the deployment instead
+
 ### Data Not Filtered
 
 **Symptoms:** Widget shows data user shouldn't see
@@ -1275,5 +1299,5 @@ export function Dashboard() {
 
 1. Verify "Admin user impersonation" is enabled
 2. Check JWT includes `impersonate: true`
-3. Verify authorization header uses impersonation format
+3. Set `REQUIRE_IMPERSONATION=true` so the widget refuses the call instead of showing the API token owner's data
 4. Test with different user roles

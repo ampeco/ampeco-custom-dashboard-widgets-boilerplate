@@ -9,6 +9,7 @@ import {
   getAmpecoTenantOrigin,
   getWidgetOrigin,
   getTenantUrlScheme,
+  getRequireImpersonation,
 } from "@/lib/config/ampeco";
 
 describe("Ampeco Config", () => {
@@ -20,6 +21,7 @@ describe("Ampeco Config", () => {
     // Keep the tests independent of the developer's own .env
     delete process.env.WIDGET_ORIGIN;
     delete process.env.TENANT_URL_SCHEME;
+    delete process.env.REQUIRE_IMPERSONATION;
   });
 
   afterAll(() => {
@@ -66,14 +68,18 @@ describe("Ampeco Config", () => {
       delete process.env.AMPECO_BASE_DOMAIN;
       process.env.AMPECO_API_TOKEN = "sk_test_token";
 
-      expect(() => getAmpecoConfig()).toThrow("Missing required environment variables");
+      expect(() => getAmpecoConfig()).toThrow(
+        "Missing required environment variables"
+      );
     });
 
     it("should throw error if AMPECO_API_TOKEN is missing", () => {
       process.env.AMPECO_BASE_DOMAIN = "demo.charge.ampeco.tech";
       delete process.env.AMPECO_API_TOKEN;
 
-      expect(() => getAmpecoConfig()).toThrow("Missing required environment variables");
+      expect(() => getAmpecoConfig()).toThrow(
+        "Missing required environment variables"
+      );
     });
   });
 
@@ -136,6 +142,32 @@ describe("Ampeco Config", () => {
     it("should throw on any other value", () => {
       process.env.TENANT_URL_SCHEME = "ftp";
       expect(() => getTenantUrlScheme()).toThrow("Invalid TENANT_URL_SCHEME");
+    });
+  });
+
+  describe("getRequireImpersonation", () => {
+    it("should keep the behaviour of earlier versions when it is not set", () => {
+      expect(getRequireImpersonation()).toBe(false);
+    });
+
+    it("should require impersonation when it is true", () => {
+      process.env.REQUIRE_IMPERSONATION = "true";
+
+      expect(getRequireImpersonation()).toBe(true);
+    });
+
+    it("should not require impersonation when it is false", () => {
+      process.env.REQUIRE_IMPERSONATION = "false";
+
+      expect(getRequireImpersonation()).toBe(false);
+    });
+
+    it("should reject a value it cannot read rather than ignore it", () => {
+      process.env.REQUIRE_IMPERSONATION = "yes";
+
+      expect(() => getRequireImpersonation()).toThrow(
+        "Invalid REQUIRE_IMPERSONATION"
+      );
     });
   });
 
