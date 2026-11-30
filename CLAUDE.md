@@ -38,7 +38,10 @@ This is a **Next.js 16 template** for building custom widgets that embed in AMPE
 4. **Token Verification**: Verifies ES256 signature, validates issuer, audience (against `WIDGET_ORIGIN`), expiration
 5. **Context Storage**: Stores validated JWT payload in request headers for Server Components (only when the request carried a token)
 6. **Own API calls**: Client hooks send the token to `/api/*` in the `Authorization: Bearer {jwt}` header
-7. **API Impersonation**: When `impersonate: true`, API calls to AMPECO use format: `Bearer {api_token}:{jwt_token}`
+7. **API Impersonation**: Calls to AMPECO always use the format `Bearer {api_token}:{jwt_token}`. AMPECO accepts it whether or not the widget has **Enable admin user impersonation** on:
+   - **On**: AMPECO acts as the admin viewing the widget, so data is filtered by that admin's permissions
+   - **Off**: AMPECO acts as the admin who owns `AMPECO_API_TOKEN`. Every admin who can see the widget then reads and changes data with that admin's permissions
+8. **REQUIRE_IMPERSONATION**: With `REQUIRE_IMPERSONATION=true` the API client does not call AMPECO when the token's `impersonate` claim is false. `/api/*` answers 403 with `{ "error": "Turn on \"Enable admin user impersonation\" in this widget's settings." }` and the page shows that message. Without the setting the call is made as before, and the server logs a warning at startup
 
 ### JWT Payload Structure
 
@@ -84,7 +87,7 @@ This is a **Next.js 16 template** for building custom widgets that embed in AMPE
 - Validate all user inputs
 - Use HTTPS in production
 - Cache public keys (1 hour minimum)
-- Check `impersonate` flag before using JWT for API calls
+- Set `REQUIRE_IMPERSONATION=true` unless the widget is meant to show the same data to every admin, whatever their permissions
 - Take the expected JWT audience from `WIDGET_ORIGIN`, never from request headers
 - Accept a postMessage token only when `event.origin` is the tenant origin and `event.source` is `window.parent`
 
@@ -144,9 +147,12 @@ const response = await fetch(url, {
 AMPECO_BASE_DOMAIN=demo.charge.ampeco.tech  # Without https://
 AMPECO_API_TOKEN=sk_live_xxxxx               # From Settings > API Tokens
 WIDGET_ORIGIN=https://widgets.example.com    # Origin of the "URL to embed" (http://localhost:3000 locally)
+REQUIRE_IMPERSONATION=true                   # Refuse API calls when impersonation is off
 ```
 
 `WIDGET_ORIGIN` is optional for backward compatibility: without it the pre-0.6.0 audience check is used and a warning is logged at startup. Always set it in new deployments.
+
+`REQUIRE_IMPERSONATION` is optional for backward compatibility: without it a widget with impersonation off keeps calling AMPECO with the API token owner's permissions, and a warning is logged at startup. Set it in new deployments. Leave it unset only for a widget that is meant to show the same data to every admin, whatever their permissions.
 
 `TENANT_URL_SCHEME=http` is only for a tenant on a local development stack served without TLS. The default is `https`; never set it for a hosted tenant.
 
@@ -156,7 +162,7 @@ WIDGET_ORIGIN=https://widgets.example.com    # Origin of the "URL to embed" (htt
 import { getAmpecoConfig } from "@/lib/config/ampeco";
 
 const config = getAmpecoConfig();
-// Returns: { baseDomain, apiToken, widgetOrigin, urls: { publicKey, apiBase, tenant }, jwt: {...} }
+// Returns: { baseDomain, apiToken, widgetOrigin, requireImpersonation, urls: { publicKey, apiBase, tenant }, jwt: {...} }
 ```
 
 ### API Base URL
@@ -167,8 +173,7 @@ https://{AMPECO_BASE_DOMAIN}/public-api/resources/{resource}/{version}
 
 ### Authorization Header
 
-- **With Impersonation** (`impersonate: true`): `Bearer {api_token}:{jwt_token}`
-- **Without Impersonation**: `Bearer {api_token}`
+`Bearer {api_token}:{jwt_token}` on every call. `AMPECO_API_TOKEN` says which operator the call belongs to, and the widget token says which admin it acts for — but only when that widget has **Enable admin user impersonation** on. With it off, AMPECO acts as the admin who owns the API token instead, which is what `REQUIRE_IMPERSONATION=true` refuses.
 
 ### Data Fetching
 
@@ -207,23 +212,22 @@ const data = await apiService.request("charge-points/v1.0", {
 ### ❌ Wrong Authorization Format
 
 ```typescript
-// ❌ Bad: Missing impersonation format
+// ❌ Bad: The widget token alone. AMPECO does not accept it as an API token
 Authorization: Bearer ${jwtToken}
 
-// ✅ Good: Correct format when impersonate: true
+// ✅ Good: The operator's API token and the widget token together
 Authorization: Bearer ${apiToken}:${jwtToken}
 ```
 
-### ❌ Not Checking Impersonate Flag
+### ❌ Leaving Impersonation Optional
 
-```typescript
-// ❌ Bad: Always using JWT
-const authHeader = `Bearer ${apiToken}:${jwtToken}`;
+```bash
+# ❌ Bad: nothing is set, so a widget with "Enable admin user impersonation"
+# off reads and changes data with the API token owner's permissions for every
+# admin who can see it
 
-// ✅ Good: Check flag first
-const authHeader = payload.impersonate
-  ? `Bearer ${apiToken}:${jwtToken}`
-  : `Bearer ${apiToken}`;
+# ✅ Good: the widget refuses those calls
+REQUIRE_IMPERSONATION=true
 ```
 
 ### ❌ Client-Side Data Fetching
@@ -257,7 +261,7 @@ export function MyComponent() {
 
 1. ✅ ALWAYS use `/public-api/resources/` endpoints (NOT `/api/v1/`)
 2. ✅ ALWAYS validate JWT before processing requests
-3. ✅ ALWAYS use impersonation format: `Bearer {api_token}:{jwt_token}` when `impersonate: true`
+3. ✅ ALWAYS set `REQUIRE_IMPERSONATION=true`, unless the widget is meant to show the same data to every admin
 4. ✅ ALWAYS cache public key for at least 1 hour
 5. ✅ ALWAYS validate JWT issuer matches AMPECO tenant domain
 6. ❌ NEVER log JWT tokens or API tokens

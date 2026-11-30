@@ -1,5 +1,23 @@
 # AMPECO Custom Dashboard Widgets Boilerplate
 
+## 0.7.0 (security fix)
+
+An existing deployment needs no change to keep working after this update. Adding `REQUIRE_IMPERSONATION=true` is recommended.
+
+### Security
+
+- **Refuse API calls when impersonation is off**: new optional setting `REQUIRE_IMPERSONATION`
+  - AMPECO accepts `Bearer {api_token}:{jwt}` whether or not the widget has **Enable admin user impersonation** on. With it off, AMPECO acts as the admin who owns `AMPECO_API_TOKEN`, so every admin who can see the widget reads and changes data with that admin's permissions
+  - When set to `true` and the widget token's `impersonate` claim is false, the API client does not call AMPECO. `/api/*` answers HTTP 403 with `{ "error": "Turn on \"Enable admin user impersonation\" in this widget's settings." }`, and the page shows that message. The check sits in the API client, so it covers the `/api` proxy and any Server Component that uses `getApiService()`
+  - When not set, the call is made as before and the server logs a warning at startup
+  - `.env.example` sets it, and the setup and deploy skills set it for a new deployment. Leave it unset only for a widget that is meant to show the same data to every admin, whatever their permissions
+
+### Changed
+
+- `getAmpecoConfig()` returns `requireImpersonation`, and `getRequireImpersonation()` reads the setting. A value other than `true` or `false` is rejected rather than ignored
+- With `REQUIRE_IMPERSONATION=true`, a token passed to `getApiService().request()` through the `jwtToken` option is used only when it is the token the middleware verified for that request: that token's claim is the only one the widget has checked
+- `CLAUDE.md` and the integration guide no longer describe `Bearer {api_token}` as a header the template sends, and state what impersonation off means for the data an admin sees
+
 ## 0.6.0 (security fix)
 
 An existing deployment needs no change to keep working after this update. Adding `WIDGET_ORIGIN` is recommended.

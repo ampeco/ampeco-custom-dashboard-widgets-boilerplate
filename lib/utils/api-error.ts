@@ -33,6 +33,32 @@ export class ApiRequestError extends Error {
 }
 
 /**
+ * What a page shows when the widget refuses to call AMPECO without impersonation
+ *
+ * It names the setting as the widget's own settings form names it, because
+ * turning it on is the whole fix and only an admin of the tenant can do it.
+ */
+export const IMPERSONATION_REQUIRED_MESSAGE =
+  'Turn on "Enable admin user impersonation" in this widget\'s settings.';
+
+/**
+ * The widget token says impersonation is off and this deployment requires it
+ *
+ * The call to AMPECO is never made. AMPECO would have accepted it and acted as
+ * the admin who owns the API token, so the data it returned would be the same
+ * for every admin who can see the widget, whatever their own permissions.
+ *
+ * It carries 403 so the `/api` proxy answers with that status, next to the 403
+ * AMPECO itself answers when the viewing admin lacks a permission.
+ */
+export class ImpersonationRequiredError extends ApiRequestError {
+  constructor() {
+    super(IMPERSONATION_REQUIRED_MESSAGE, 403);
+    this.name = "ImpersonationRequiredError";
+  }
+}
+
+/**
  * AMPECO could not be reached, or did not answer
  *
  * The request never produced a status, so this is not a failure of the widget

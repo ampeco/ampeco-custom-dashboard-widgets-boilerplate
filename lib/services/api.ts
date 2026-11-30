@@ -6,10 +6,11 @@
  */
 
 import { getAmpecoConfig } from "@/lib/config/ampeco";
-import { getJwtToken } from "@/lib/auth/get-jwt-context";
+import { getJwtContext } from "@/lib/auth/get-jwt-context";
 import {
   ApiRequestError,
   ApiUnreachableError,
+  ImpersonationRequiredError,
   toFieldErrors,
 } from "@/lib/utils/api-error";
 
@@ -53,12 +54,14 @@ export class ApiService {
   private apiToken: string;
   private apiBase: string;
   private tenantUrl: string;
+  private requireImpersonation: boolean;
 
   constructor() {
     const config = getAmpecoConfig();
     this.apiToken = config.apiToken;
     this.apiBase = config.urls.apiBase;
     this.tenantUrl = config.urls.tenant;
+    this.requireImpersonation = config.requireImpersonation;
   }
 
   /**
@@ -102,8 +105,12 @@ export class ApiService {
   ): Promise<T> {
     const { method = "GET", body, headers = {}, params, jwtToken } = options;
 
-    // Get JWT token if not provided (from context)
-    const token = jwtToken || (await getJwtToken());
+    // The JWT context holds the token the middleware verified for this request
+    // and its impersonate claim. It is read whenever it is needed: to find the
+    // token, or to decide a call when this deployment requires impersonation.
+    const context =
+      jwtToken && !this.requireImpersonation ? null : await getJwtContext();
+    const token = jwtToken || context?.jwtToken || null;
 
     // Without a validated JWT there is no admin to act for. Pages can be
     // requested without a token (postMessage delivery), so never fall back to
@@ -112,6 +119,20 @@ export class ApiService {
       throw new Error(
         "Authentication required: this request has no validated JWT token"
       );
+    }
+
+    // With impersonation off, AMPECO acts as the admin who owns the API token
+    // rather than as the admin viewing the widget. This deployment has asked
+    // not to make that call at all, so AMPECO is never reached.
+    //
+    // Only the token the middleware verified for this request carries a claim
+    // the widget can rely on, so a token handed in through `jwtToken` passes
+    // only when it is that same token.
+    if (
+      this.requireImpersonation &&
+      !(context?.jwtToken === token && context.impersonate)
+    ) {
+      throw new ImpersonationRequiredError();
     }
 
     // Build URL

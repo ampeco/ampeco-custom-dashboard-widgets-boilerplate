@@ -2,6 +2,8 @@
 # Write .env file with provided values
 # Usage: write-env.sh <domain> <api_token> [widget_origin]
 # widget_origin defaults to http://localhost:3000 (local development)
+# REQUIRE_IMPERSONATION=true is always written: the widget then refuses to call
+# AMPECO when its "Enable admin user impersonation" setting is off
 # Outputs: result=created or result=updated
 
 DOMAIN="$1"
@@ -24,6 +26,7 @@ cat > .env <<EOF
 AMPECO_BASE_DOMAIN=${DOMAIN}
 AMPECO_API_TOKEN=${API_TOKEN}
 WIDGET_ORIGIN=${WIDGET_ORIGIN}
+REQUIRE_IMPERSONATION=true
 NODE_ENV=development
 EOF
 

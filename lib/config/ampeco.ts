@@ -10,6 +10,8 @@ interface AmpecoConfig {
   apiToken: string;
   /** Widget's own public origin (from WIDGET_ORIGIN), or null when not set */
   widgetOrigin: string | null;
+  /** Refuse API calls when the widget token's impersonate claim is false (from REQUIRE_IMPERSONATION) */
+  requireImpersonation: boolean;
   urls: {
     publicKey: string;
     apiBase: string;
@@ -95,6 +97,32 @@ export function getTenantUrlScheme(): "https" | "http" {
 }
 
 /**
+ * Says whether the widget refuses API calls made without impersonation
+ *
+ * AMPECO accepts `Bearer {api_token}:{jwt}` whether or not the widget has
+ * **Enable admin user impersonation** on. With it off, AMPECO acts as the admin
+ * who owns the API token, so every admin who can see the widget reads and
+ * changes data with that admin's permissions. With REQUIRE_IMPERSONATION=true
+ * the widget does not make those calls at all.
+ *
+ * The default is false, so a deployment made before this setting existed keeps
+ * working unchanged.
+ * @returns true when REQUIRE_IMPERSONATION is true, false when it is unset or false
+ * @throws Error if REQUIRE_IMPERSONATION is set to anything else
+ */
+export function getRequireImpersonation(): boolean {
+  const raw = process.env.REQUIRE_IMPERSONATION?.trim().toLowerCase();
+  if (!raw || raw === "false") {
+    return false;
+  }
+  if (raw === "true") {
+    return true;
+  }
+
+  throw new Error('Invalid REQUIRE_IMPERSONATION: expected "true" or "false"');
+}
+
+/**
  * Gets AMPECO configuration from environment variables
  * @returns AmpecoConfig object with URLs and settings
  */
@@ -110,6 +138,7 @@ export function getAmpecoConfig(): AmpecoConfig {
     baseDomain,
     apiToken,
     widgetOrigin: getWidgetOrigin(),
+    requireImpersonation: getRequireImpersonation(),
     urls: {
       publicKey: `${tenant}/.well-known/jwks.json`,
       apiBase: `${tenant}/public-api/resources`,

@@ -17,6 +17,15 @@ export function register() {
     );
   }
 
+  if (process.env.REQUIRE_IMPERSONATION?.trim().toLowerCase() !== "true") {
+    console.warn(
+      'REQUIRE_IMPERSONATION is not set: when this widget\'s "Enable admin user impersonation" is off, ' +
+        "AMPECO acts as the admin who owns AMPECO_API_TOKEN, so every admin who can see the widget " +
+        "reads and changes data with that admin's permissions. " +
+        "Set REQUIRE_IMPERSONATION=true to refuse those calls"
+    );
+  }
+
   if (process.env.TENANT_URL_SCHEME?.trim().toLowerCase() === "http") {
     console.warn(
       "TENANT_URL_SCHEME is http: the tenant's signing keys and the API token travel unencrypted. " +

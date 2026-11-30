@@ -25,11 +25,13 @@ interface RouteParams {
 /**
  * Answers a failed call with the status that says what actually happened
  *
- * | What happened                                  | Status           |
- * | ---------------------------------------------- | ---------------- |
- * | AMPECO answered with an error status           | the same status  |
- * | AMPECO could not be reached, or did not answer | 502              |
- * | Any other error in the widget server           | 500              |
+ * | What happened                                        | Status          |
+ * | ---------------------------------------------------- | --------------- |
+ * | AMPECO answered with an error status                 | the same status |
+ * | AMPECO was not called: the widget token has          | 403             |
+ * | impersonation off and REQUIRE_IMPERSONATION is true  |                 |
+ * | AMPECO could not be reached, or did not answer       | 502             |
+ * | Any other error in the widget server                 | 500             |
  *
  * A request without a valid widget token never reaches here: the middleware
  * answers it with 401.

@@ -7,7 +7,11 @@
 import { NextRequest } from "next/server";
 import { GET, POST, PATCH, PUT, DELETE } from "@/app/api/[...path]/route";
 import { getApiService } from "@/lib/services/api";
-import { ApiRequestError, ApiUnreachableError } from "@/lib/utils/api-error";
+import {
+  ApiRequestError,
+  ApiUnreachableError,
+  ImpersonationRequiredError,
+} from "@/lib/utils/api-error";
 
 jest.mock("@/lib/services/api", () => ({
   getApiService: jest.fn(),
@@ -132,6 +136,21 @@ describe("/api proxy error statuses", () => {
         error: `${name} refused.`,
       });
     }
+  });
+
+  it("should answer 403 and name the setting when impersonation is required", async () => {
+    request.mockRejectedValue(new ImpersonationRequiredError());
+
+    const response = await GET(
+      new NextRequest("https://widgets.example.com/api/charge-points/v2.0"),
+      { params: params() }
+    );
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({
+      error:
+        'Turn on "Enable admin user impersonation" in this widget\'s settings.',
+    });
   });
 
   it("should still answer a successful call normally", async () => {

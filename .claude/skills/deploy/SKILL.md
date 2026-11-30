@@ -40,7 +40,7 @@ If the user is deploying for the first time or wants to use the deploy button:
 
 **Deploy Button URL structure:**
 ```
-https://vercel.com/new/clone?repository-url=https://github.com/{username}/{repo}&env=AMPECO_BASE_DOMAIN,AMPECO_API_TOKEN,WIDGET_ORIGIN
+https://vercel.com/new/clone?repository-url=https://github.com/{username}/{repo}&env=AMPECO_BASE_DOMAIN,AMPECO_API_TOKEN,WIDGET_ORIGIN,REQUIRE_IMPERSONATION
 ```
 
 #### Option B: Manual Vercel Setup (Existing Project)
@@ -72,18 +72,21 @@ Guide the user to configure these in Vercel Settings > Environment Variables:
 | `AMPECO_BASE_DOMAIN` | Production tenant hostname (no https://) | `company.charge.ampeco.tech` | Must NOT include `https://` or trailing `/` |
 | `AMPECO_API_TOKEN` | Production API token from AMPECO | `sk_live_xxxx...` | Should start with `sk_live_` for production |
 | `WIDGET_ORIGIN` | Public origin of the deployed widget | `https://my-widget.vercel.app` | Scheme and host only, no path. Must equal the origin of "URL to embed" |
+| `REQUIRE_IMPERSONATION` | Refuse API calls when the widget's impersonation setting is off | `true` | `true` or left out entirely |
 
 **Important checks:**
 - Set variables for **Production** environment (optionally Preview/Development)
 - `AMPECO_BASE_DOMAIN` is bare hostname only (e.g., `demo.charge.ampeco.tech` NOT `https://demo.charge.ampeco.tech/`)
 - Production API token should start with `sk_live_` (not `sk_test_`)
 - `WIDGET_ORIGIN` is the production origin, not the `http://localhost:3000` used during development. Without it the JWT audience check is not strict
+- Set `REQUIRE_IMPERSONATION=true`. Without it, a widget whose **Enable admin user impersonation** setting is off calls AMPECO with the permissions of the admin who owns the API token, and every admin who can see the widget reads and changes data with those permissions. Leave it out only for a widget that is meant to show the same data to every admin, whatever their permissions
 
 **Common mistakes to detect:**
 - Including `https://` in AMPECO_BASE_DOMAIN
 - Including trailing slash in domain
 - Using test API token for production
 - Leaving `WIDGET_ORIGIN` at the localhost value, or setting it to a domain other than the one in "URL to embed" (every request then fails with 401)
+- Setting `REQUIRE_IMPERSONATION=true` while the widget's **Enable admin user impersonation** setting is off (the widget then shows the message naming that setting instead of data; turn the setting on in AMPECO)
 After setting variables, trigger a redeploy in Vercel.
 
 ---
@@ -146,6 +149,7 @@ Guide the user through verification:
    - In Network tab, check API requests
    - Authorization header should be: `Bearer {api_token}:{jwt_token}`
    - API responses should return 200 OK
+   - A 403 whose body names **Enable admin user impersonation** means the widget refused the call because that setting is off and `REQUIRE_IMPERSONATION=true`
 
 **Troubleshooting common issues:**
 
@@ -155,6 +159,7 @@ Guide the user through verification:
 | 401 errors | Wrong API token | Verify AMPECO_API_TOKEN is production token |
 | CORS errors | Missing CORS config | Check Next.js middleware allows AMPECO domains |
 | No data | Impersonation disabled | Enable "Admin user impersonation" in AMPECO |
+| `Turn on "Enable admin user impersonation"...`, 403 | Impersonation off while `REQUIRE_IMPERSONATION=true` | Tick "Enable admin user impersonation" on the widget, then reload the back office page so a new token is issued |
 
 ---
 
@@ -163,7 +168,7 @@ Guide the user through verification:
 Before considering deployment complete, verify:
 
 - [ ] Vercel deployment successful (green status)
-- [ ] Environment variables set for Production
+- [ ] Environment variables set for Production, including `REQUIRE_IMPERSONATION=true`
 - [ ] Widget registered in AMPECO with production URL
 - [ ] Admin user impersonation enabled
 - [ ] Widget loads without errors
@@ -183,6 +188,7 @@ Before considering deployment complete, verify:
 AMPECO_BASE_DOMAIN=company.charge.ampeco.tech
 AMPECO_API_TOKEN=sk_live_xxxxx
 WIDGET_ORIGIN=https://{your-vercel-domain}
+REQUIRE_IMPERSONATION=true
 ```
 
 **Production URL Format:**

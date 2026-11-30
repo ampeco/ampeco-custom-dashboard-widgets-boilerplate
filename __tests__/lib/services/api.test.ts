@@ -5,11 +5,19 @@
  */
 
 import { ApiService } from "@/lib/services/api";
-import { ApiRequestError, ApiUnreachableError } from "@/lib/utils/api-error";
+import {
+  ApiRequestError,
+  ApiUnreachableError,
+  ImpersonationRequiredError,
+} from "@/lib/utils/api-error";
+import { getJwtContext } from "@/lib/auth/get-jwt-context";
+
+let requireImpersonation = false;
 
 jest.mock("@/lib/config/ampeco", () => ({
   getAmpecoConfig: () => ({
     apiToken: "api-token",
+    requireImpersonation,
     urls: {
       apiBase: "https://demo.charge.ampeco.tech/public-api/resources",
       tenant: "https://demo.charge.ampeco.tech",
@@ -18,8 +26,32 @@ jest.mock("@/lib/config/ampeco", () => ({
 }));
 
 jest.mock("@/lib/auth/get-jwt-context", () => ({
-  getJwtToken: jest.fn(async () => "widget-jwt"),
+  getJwtContext: jest.fn(async () => ({
+    adminId: 1,
+    appId: 2,
+    widgetId: 3,
+    impersonate: true,
+    jwtToken: "widget-jwt",
+    tenantUrl: "https://demo.charge.ampeco.tech",
+  })),
 }));
+
+const mockedGetJwtContext = getJwtContext as jest.Mock;
+
+/**
+ * The context the middleware puts in the request headers after it has verified
+ * the widget token
+ */
+function jwtContext(impersonate: boolean) {
+  return {
+    adminId: 1,
+    appId: 2,
+    widgetId: 3,
+    impersonate,
+    jwtToken: "widget-jwt",
+    tenantUrl: "https://demo.charge.ampeco.tech",
+  };
+}
 
 function jsonResponse(body: unknown, status: number) {
   return {
@@ -34,6 +66,11 @@ function jsonResponse(body: unknown, status: number) {
 
 describe("ApiService.request", () => {
   const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    requireImpersonation = false;
+    mockedGetJwtContext.mockResolvedValue(jwtContext(true));
+  });
 
   afterEach(() => {
     global.fetch = originalFetch;
@@ -138,8 +175,108 @@ describe("ApiService.request", () => {
       jsonResponse({ data: [{ id: 1 }] }, 200)
     ) as unknown as typeof fetch;
 
-    await expect(new ApiService().request("charge-points/v2.0")).resolves.toEqual(
-      { data: [{ id: 1 }] }
+    await expect(
+      new ApiService().request("charge-points/v2.0")
+    ).resolves.toEqual({ data: [{ id: 1 }] });
+  });
+});
+
+describe("ApiService.request with REQUIRE_IMPERSONATION", () => {
+  const originalFetch = global.fetch;
+  const fetchMock = jest.fn(async () => jsonResponse({ data: [] }, 200));
+
+  beforeEach(() => {
+    requireImpersonation = true;
+    fetchMock.mockClear();
+    global.fetch = fetchMock as unknown as typeof fetch;
+    mockedGetJwtContext.mockResolvedValue(jwtContext(true));
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    requireImpersonation = false;
+    jest.restoreAllMocks();
+  });
+
+  it("should not call AMPECO when the widget token has impersonation off", async () => {
+    mockedGetJwtContext.mockResolvedValue(jwtContext(false));
+
+    const error = await new ApiService()
+      .request("charge-points/v2.0")
+      .catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(ImpersonationRequiredError);
+    expect(error).toBeInstanceOf(ApiRequestError);
+    expect((error as ApiRequestError).status).toBe(403);
+    expect((error as Error).message).toBe(
+      'Turn on "Enable admin user impersonation" in this widget\'s settings.'
     );
+    // The point of the setting: the API token owner's data is never read.
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("should call AMPECO when the widget token has impersonation on", async () => {
+    await expect(
+      new ApiService().request("charge-points/v2.0")
+    ).resolves.toEqual({ data: [] });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("should refuse a token handed in that is not the one verified for this request", async () => {
+    const error = await new ApiService()
+      .request("charge-points/v2.0", { jwtToken: "another-widget-jwt" })
+      .catch((thrown: unknown) => thrown);
+
+    // The widget has no verified impersonate claim for that token, so it has
+    // nothing to decide the call on.
+    expect(error).toBeInstanceOf(ImpersonationRequiredError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("should call AMPECO for the request's own token handed in explicitly", async () => {
+    await expect(
+      new ApiService().request("charge-points/v2.0", {
+        jwtToken: "widget-jwt",
+      })
+    ).resolves.toEqual({ data: [] });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ApiService.request without REQUIRE_IMPERSONATION", () => {
+  const originalFetch = global.fetch;
+  const fetchMock = jest.fn(async () => jsonResponse({ data: [] }, 200));
+
+  beforeEach(() => {
+    requireImpersonation = false;
+    fetchMock.mockClear();
+    global.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
+  });
+
+  it("should keep calling AMPECO when the widget token has impersonation off", async () => {
+    mockedGetJwtContext.mockResolvedValue(jwtContext(false));
+
+    await expect(
+      new ApiService().request("charge-points/v2.0")
+    ).resolves.toEqual({ data: [] });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("should still refuse a request that has no widget token at all", async () => {
+    mockedGetJwtContext.mockResolvedValue(null);
+
+    await expect(
+      new ApiService().request("charge-points/v2.0")
+    ).rejects.toThrow("Authentication required");
+
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
