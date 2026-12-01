@@ -107,9 +107,9 @@ This is a **Next.js 16 template** for building custom widgets that embed in AMPE
 // ✅ Good: User-friendly error messages
 try {
   const apiService = getApiService();
-  const data = await apiService.request("charge-points/v1.0", {
+  const data = await apiService.request("charge-points/v2.0", {
     method: "GET",
-    params: { per_page: 100 },
+    params: { per_page: 100, cursor: "" },
   });
 } catch (error) {
   const message = formatApiError(error);
@@ -128,9 +128,9 @@ catch (error) {
 // ✅ Good: Use API service with impersonation
 import { getApiService } from "@/lib/services/api";
 const apiService = getApiService();
-const data = await apiService.request("charge-points/v1.0", {
+const data = await apiService.request("charge-points/v2.0", {
   method: "GET",
-  params: { per_page: 100 },
+  params: { per_page: 100, cursor: "" },
 }); // Automatically uses JWT if available
 
 // ❌ Bad: Manual API calls without service
@@ -186,6 +186,47 @@ https://{AMPECO_BASE_DOMAIN}/public-api/resources/{resource}/{version}
 - **Pages**: A page that only renders Client Components needs no `getJwtContext()` gate: `WidgetTokenProvider` in `app/layout.tsx` renders page content only once the widget has a token. A Server Component that renders data itself MUST check `getJwtContext()` first, because pages are served without a token. `getApiService()` throws without a validated JWT
 - **No Server Actions**: All form submissions use TanStack Query mutations
 
+### Pagination and Filters
+
+Every listing is paged with a cursor and filtered with `filter[...]`.
+
+```typescript
+import {
+  FIRST_PAGE_CURSOR,
+  formatPageCount,
+  nextCursor,
+  prevCursor,
+} from "@/lib/utils/cursor";
+
+const [cursor, setCursor] = useState(FIRST_PAGE_CURSOR);
+
+const { data } = useGet("/api/sessions/v1.0", {
+  "filter[status]": "active", // camelCase field, inside filter[...]
+  per_page: 100, // 100 is the largest the API allows
+  cursor, // empty asks for the first page
+});
+
+// Move a page at a time. The cursor always comes out of the answer's own
+// links; it is never built by hand.
+<button disabled={!nextCursor(data)} onClick={() => setCursor(nextCursor(data)!)}>
+  Next
+</button>;
+```
+
+A cursor answer carries `data` and `links` (`first`, `last`, `prev`, `next`)
+and **no total**: nothing counted the matching records. So a count states what
+one page holds, with a `+` when a next page follows — `formatPageCount(data)`
+gives `37` or `100+`. There is no last page to jump to and no page number, so a
+listing control is Previous and Next only (`app/listings/components/CursorPagination.tsx`).
+
+Filter field names are camelCase and live inside `filter[...]`:
+`filter[status]`, `filter[chargePointId]`, `filter[startedAfter]`. A plain
+`status=active` is not a filter; the API ignores it and returns everything.
+
+Session statuses: `unknown`, `pending`, `active`, `finished`, `failed`,
+`expired`. Charge point statuses (`charge-points/v2.0`): `enabled`,
+`disabled`, `out of order`, `demo`.
+
 ## Common Pitfalls
 
 ### ❌ Using Deprecated Endpoints
@@ -198,6 +239,43 @@ GET /api/v1/charge-points
 GET /public-api/resources/charge-points/v2.0
 ```
 
+### ❌ Page Pagination
+
+```typescript
+// ❌ Bad: `page` is deprecated, sunset 1 June 2026, and only page answers
+// carry meta.total
+const { data } = useGet("/api/sessions/v1.0", { page: 2, per_page: 10 });
+const total = data.meta.total;
+
+// ✅ Good: ask for a page by cursor, and count what the page holds
+const { data } = useGet("/api/sessions/v1.0", {
+  per_page: 10,
+  cursor, // "" for the first page, then nextCursor(data) / prevCursor(data)
+});
+const count = formatPageCount(data); // "10+" while a next page follows
+```
+
+### ❌ A Filter the API Ignores
+
+```typescript
+// ❌ Bad: not a filter. The API drops it and counts every session
+const { data } = useGet("/api/sessions/v1.0", { status: "active" });
+
+// ✅ Good: filters are filter[...] with the field name in camelCase
+const { data } = useGet("/api/sessions/v1.0", { "filter[status]": "active" });
+```
+
+### ❌ Charge Point v1.0 Status Values
+
+```typescript
+// ❌ Bad: `active` is a v1.0 value. v2.0 refuses it, and counting by it
+// matches nothing
+updateMutation.mutate({ id, data: { status: "active" } });
+
+// ✅ Good: v2.0 states a fully operative charge point as `enabled`
+updateMutation.mutate({ id, data: { status: "enabled" } });
+```
+
 ### ❌ Skipping JWT Validation
 
 ```typescript
@@ -208,7 +286,7 @@ const data = await fetch(url, { headers: { Authorization: token } });
 // ✅ Good: Validate first
 const payload = await verifyJwt(token);
 const apiService = getApiService();
-const data = await apiService.request("charge-points/v1.0", {
+const data = await apiService.request("charge-points/v2.0", {
   method: "GET",
 });
 ```
@@ -248,7 +326,7 @@ useEffect(() => {
 import { useGet } from "@/lib/hooks";
 
 export function MyComponent() {
-  const { data } = useGet("/api/charge-points/v1.0"); // Automatic caching, refetching
+  const { data } = useGet("/api/charge-points/v2.0"); // Automatic caching, refetching
   return <div>{/* Render */}</div>;
 }
 ```
@@ -263,11 +341,14 @@ export function MyComponent() {
 
 ## Critical Rules Summary
 
-1. ✅ ALWAYS use `/public-api/resources/` endpoints (NOT `/api/v1/`)
-2. ✅ ALWAYS validate JWT before processing requests
-3. ✅ ALWAYS set `REQUIRE_IMPERSONATION=true`, unless the widget is meant to show the same data to every admin
-4. ✅ ALWAYS cache public key for at least 1 hour
-5. ✅ ALWAYS validate JWT issuer matches AMPECO tenant domain
-6. ❌ NEVER log JWT tokens or API tokens
-7. ❌ NEVER skip JWT validation for "testing"
-8. ❌ NEVER use client-side data fetching for sensitive operations
+1. ✅ ALWAYS use `/public-api/resources/` endpoints (NOT `/api/v1/`), and `charge-points/v2.0` (NOT `v1.0`, whose listing, read, create, update and delete are deprecated)
+2. ✅ ALWAYS page with `cursor`, never `page`, and filter with `filter[...]` in camelCase
+3. ✅ ALWAYS validate JWT before processing requests
+4. ✅ ALWAYS set `REQUIRE_IMPERSONATION=true`, unless the widget is meant to show the same data to every admin
+5. ✅ ALWAYS cache public key for at least 1 hour
+6. ✅ ALWAYS validate JWT issuer matches AMPECO tenant domain
+7. ❌ NEVER log JWT tokens or API tokens
+8. ❌ NEVER skip JWT validation for "testing"
+9. ❌ NEVER read `meta.total` from a listing: a cursor answer has no total
+10. ❌ NEVER build a cursor by hand — take it from the answer's `links.next` or `links.prev`
+11. ❌ NEVER use client-side data fetching for sensitive operations

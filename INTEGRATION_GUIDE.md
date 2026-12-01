@@ -36,15 +36,15 @@ Before integrating your widget, ensure you have:
 3. Create a new custom widget
 4. Fill in the following:
 
-   | Field                               | Value                            | Description                        |
-   | ----------------------------------- | -------------------------------- | ---------------------------------- |
-   | **Name**                            | Your Widget Name                 | Human-readable name for the widget |
-   | **URL to embed**                    | `https://your-widget.com/`       | Full URL of your widget            |
-   | **Width**                           | Full width or 1/3                | Widget width in dashboard          |
-   | **Height**                          | Fixed height in pixels or "auto" | Fixed height in pixels or auto     |
-   | **Sandbox options**                 | See below                        | iframe sandbox attributes          |
-   | **Enable admin user impersonation** | ✅ Enabled                       | Allow JWT for API calls            |
-   | **Impersonation token delivery channel** | postMessage (recommended)   | How the JWT reaches the widget, see [Token Delivery](#token-delivery) |
+   | Field                                    | Value                            | Description                                                           |
+   | ---------------------------------------- | -------------------------------- | --------------------------------------------------------------------- |
+   | **Name**                                 | Your Widget Name                 | Human-readable name for the widget                                    |
+   | **URL to embed**                         | `https://your-widget.com/`       | Full URL of your widget                                               |
+   | **Width**                                | Full width or 1/3                | Widget width in dashboard                                             |
+   | **Height**                               | Fixed height in pixels or "auto" | Fixed height in pixels or auto                                        |
+   | **Sandbox options**                      | See below                        | iframe sandbox attributes                                             |
+   | **Enable admin user impersonation**      | ✅ Enabled                       | Allow JWT for API calls                                               |
+   | **Impersonation token delivery channel** | postMessage (recommended)        | How the JWT reaches the widget, see [Token Delivery](#token-delivery) |
 
 ### Step 2: Configure Sandbox Options
 
@@ -87,10 +87,10 @@ REQUIRE_IMPERSONATION=true
 
 A tenant issues an API token in one of two shapes, and which one you get depends on the tenant's **API token security** setting. A newly provisioned tenant issues the client ID and secret pair. Look at what **Settings > API tokens** gave you and fill in that shape:
 
-| What the back office gave you | What you set | What the widget sends |
-| --- | --- | --- |
-| A single token value | `AMPECO_API_TOKEN` | that token, unchanged |
-| A token ID and a secret | `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET` | a bearer token obtained by exchanging them |
+| What the back office gave you | What you set                                  | What the widget sends                      |
+| ----------------------------- | --------------------------------------------- | ------------------------------------------ |
+| A single token value          | `AMPECO_API_TOKEN`                            | that token, unchanged                      |
+| A token ID and a secret       | `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET` | a bearer token obtained by exchanging them |
 
 ```bash
 # A tenant that issues a client ID and secret instead
@@ -253,10 +253,10 @@ import type { ApiResponse } from "@/lib/services/api";
 export default async function Page() {
   const apiService = getApiService();
   const data = await apiService.request<ApiResponse<unknown[]>>(
-    "charge-points/v1.0",
+    "charge-points/v2.0",
     {
       method: "GET",
-      params: { per_page: 100 },
+      params: { per_page: 100, cursor: "" },
     }
   );
   return <YourComponent data={data} />;
@@ -270,8 +270,9 @@ export default async function Page() {
 import { useGet } from "@/lib/hooks";
 
 export function YourComponent() {
-  const { data, isLoading } = useGet("/api/charge-points/v1.0", {
+  const { data, isLoading } = useGet("/api/charge-points/v2.0", {
     per_page: 10,
+    cursor: "", // asks for the first page; see Pagination and Filters below
   });
   // TanStack Query handles caching, refetching, and error states
   return <div>{/* Render */}</div>;
@@ -357,19 +358,28 @@ Before deploying, test your widget locally:
 
 4. **Check API response format**:
 
-   - Responses should match `ApiResponse<T>` structure:
+   - A listing answer should match `ApiResponse<T>`, the cursor shape:
 
      ```typescript
      {
        data: T[],
+       links: {
+         first: string | null,
+         last: string | null,
+         prev: string | null,   // null on the first page
+         next: string | null    // null on the last page
+       },
        meta: {
-         current_page: number,
-         last_page: number,
+         path: string,
          per_page: number,
-         total: number
+         next_cursor: string | null,
+         prev_cursor: string | null
        }
      }
      ```
+
+   - There is no `total`. If one appears, the call was paged with `page`
+     instead of `cursor`, and the answer carries a `Sunset` header
 
 ### Testing Error Scenarios
 
@@ -472,31 +482,31 @@ import type { ApiResponse } from "@/lib/services/api";
 export function MyComponent() {
   const queryClient = useQueryClient();
 
-  // GET - Fetch data
-  const { data, isLoading } = useGet("/api/charge-points/v1.0", {
-    page: 1,
+  // GET - Fetch data. `cursor` empty asks for the first page
+  const { data, isLoading } = useGet("/api/charge-points/v2.0", {
     per_page: 10,
+    cursor: "",
   });
 
   // POST - Create
-  const create = usePost("/api/charge-points/v1.0", {
+  const create = usePost("/api/charge-points/v2.0", {
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: ["ampeco", "api", "/api/charge-points/v1.0"],
+        queryKey: ["ampeco", "api", "/api/charge-points/v2.0"],
       });
     },
   });
 
   // PATCH - Update (pass { id, data })
-  const update = usePatch("/api/charge-points/v1.0");
+  const update = usePatch("/api/charge-points/v2.0");
 
   // DELETE (pass id as string)
-  const deleteItem = useDelete<void, string>("/api/charge-points/v1.0");
+  const deleteItem = useDelete<void, string>("/api/charge-points/v2.0");
 
   // Use the hooks
-  const handleCreate = () => create.mutate({ name: "New", status: "offline" });
+  const handleCreate = () => create.mutate({ name: "New", status: "disabled" });
   const handleUpdate = (id: string) =>
-    update.mutate({ id, data: { status: "online" } });
+    update.mutate({ id, data: { status: "enabled" } });
   const handleDelete = (id: string) => deleteItem.mutate(id);
 
   return <div>{/* Your UI */}</div>;
@@ -512,6 +522,110 @@ export function MyComponent() {
 - ✅ Flexible - pass any query/mutation options
 
 For more examples, see the [Hook Template Guide](../lib/hooks/HOOK_TEMPLATE.md).
+
+### Pagination and Filters
+
+Every Public API listing is paged with a cursor and filtered with `filter[...]`.
+`lib/utils/cursor.ts` holds the helpers this section uses.
+
+#### Asking for a page
+
+```tsx
+"use client";
+import { useState } from "react";
+import { useGet } from "@/lib/hooks";
+import {
+  FIRST_PAGE_CURSOR,
+  formatPageCount,
+  nextCursor,
+  prevCursor,
+} from "@/lib/utils/cursor";
+
+export function ChargePoints() {
+  const [cursor, setCursor] = useState(FIRST_PAGE_CURSOR);
+
+  const { data } = useGet("/api/charge-points/v2.0", {
+    per_page: 10, // 100 is the largest the API allows
+    cursor, // empty asks for the first page
+  });
+
+  return (
+    <>
+      <p>Showing {formatPageCount(data)} charge point(s)</p>
+      {/* The cursor always comes out of the answer's own links */}
+      <button
+        disabled={!prevCursor(data)}
+        onClick={() => setCursor(prevCursor(data)!)}
+      >
+        Previous
+      </button>
+      <button
+        disabled={!nextCursor(data)}
+        onClick={() => setCursor(nextCursor(data)!)}
+      >
+        Next
+      </button>
+    </>
+  );
+}
+```
+
+The `cursor` parameter has to be sent even when it is empty. A listing that
+still accepts `page` falls back to page pagination when neither is present, and
+`page` is deprecated with a sunset date of 1 June 2026.
+
+Never build a cursor by hand. It is an opaque value the API encodes, and the
+only correct ones are those the previous answer handed back in `links.next` and
+`links.prev`. `nextCursor()` and `prevCursor()` read them out of those links.
+
+#### Counting without a total
+
+A cursor answer has no `total`: nothing counted the matching records, which is
+what makes the paging fast on large datasets. So a count states how many
+records one page holds, with a `+` after it when a next page follows.
+
+| Records matching | `per_page` | Shown |
+| ---------------- | ---------- | ----- |
+| 37               | 100        | 37    |
+| 100, no next     | 100        | 100   |
+| 240              | 100        | 100+  |
+
+```tsx
+formatPageCount(data); // "37" or "100+"
+```
+
+Because there is no total and no last page, a listing control offers Previous
+and Next only. The library's `Pagination` component cannot be used: it needs
+`totalItems` and `pageSize` to render numbered pages. See
+`app/listings/components/CursorPagination.tsx` for the two-button control.
+
+#### Filtering
+
+Filters go inside `filter[...]`, with the field name in camelCase. A plain
+`status=active` is not a filter: the API ignores it and returns everything.
+
+```tsx
+useGet("/api/sessions/v1.0", {
+  "filter[status]": "active",
+  "filter[startedAfter]": "2026-11-01T00:00:00Z",
+  per_page: 100,
+  cursor: FIRST_PAGE_CURSOR,
+});
+```
+
+| Resource             | Statuses                                                        |
+| -------------------- | --------------------------------------------------------------- |
+| `sessions/v1.0`      | `unknown`, `pending`, `active`, `finished`, `failed`, `expired` |
+| `charge-points/v2.0` | `enabled`, `disabled`, `out of order`, `demo`                   |
+
+`charge-points/v2.0` has **no filter for the status**, so a count per status
+has to be worked out from the charge points a page holds. Say so in the UI when
+a next page follows, as `/dashboard` does with
+`Based on the first 100 charge points.`
+
+`charge-points/v1.0` is the older resource: its listing, read, create, update
+and delete are all deprecated, and it states a fully operative charge point as
+`active` where v2.0 says `enabled`.
 
 ### Why TanStack Query?
 
@@ -543,20 +657,24 @@ export function DashboardStats() {
     data: chargePoints,
     isLoading,
     error,
-  } = useGet("/api/charge-points/v1.0", {
+  } = useGet("/api/charge-points/v2.0", {
     per_page: 100,
+    cursor: "",
   });
   const { data: sessions } = useGet("/api/sessions/v1.0", {
     per_page: 100,
+    cursor: "",
   });
 
   if (isLoading) return <div>Loading...</div>;
   if (error) return <div>Error: {error.message}</div>;
 
+  // formatPageCount states what one page holds, and adds a `+` when a next
+  // page follows: `37` or `100+`. A cursor answer carries no total.
   return (
     <div>
-      <p>Charge Points: {chargePoints?.data?.length || 0}</p>
-      <p>Sessions: {sessions?.data?.length || 0}</p>
+      <p>Charge Points: {formatPageCount(chargePoints)}</p>
+      <p>Sessions: {formatPageCount(sessions)}</p>
     </div>
   );
 }
@@ -601,10 +719,10 @@ import { useState } from "react";
 
 export function ChargePointForm() {
   const queryClient = useQueryClient();
-  const createMutation = usePost("/api/charge-points/v1.0", {
+  const createMutation = usePost("/api/charge-points/v2.0", {
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: ["ampeco", "api", "/api/charge-points/v1.0"],
+        queryKey: ["ampeco", "api", "/api/charge-points/v2.0"],
       });
     },
   });
@@ -644,7 +762,7 @@ export function ChargePointForm() {
 import { useGet } from "@/lib/hooks";
 
 export function ChargePointDetails({ id }: { id: string }) {
-  const { data, isLoading, error } = useGet(`/api/charge-points/v1.0/${id}`);
+  const { data, isLoading, error } = useGet(`/api/charge-points/v2.0/${id}`);
 
   if (isLoading) return <div>Loading...</div>;
   if (error) return <div>Error loading charge point</div>;
@@ -670,8 +788,8 @@ You can override these per query:
 
 ```tsx
 const { data } = useGet(
-  "/api/charge-points/v1.0",
-  { per_page: 10 },
+  "/api/charge-points/v2.0",
+  { per_page: 10, cursor: "" },
   {
     staleTime: 5 * 60 * 1000, // 5 minutes
     refetchInterval: 30 * 1000, // Refetch every 30 seconds
@@ -704,10 +822,10 @@ import type { ApiResponse } from "@/lib/services/api";
 export default async function DashboardPage() {
   const apiService = getApiService();
   const chargePoints = await apiService.request<ApiResponse<unknown[]>>(
-    "charge-points/v1.0",
+    "charge-points/v2.0",
     {
       method: "GET",
-      params: { per_page: 100 },
+      params: { per_page: 100, cursor: "" },
     }
   );
 
@@ -721,8 +839,8 @@ import { useGet } from "@/lib/hooks";
 export function DashboardClient({ initialData }: { initialData: any }) {
   // Can use queries for real-time updates
   const { data } = useGet(
-    "/api/charge-points/v1.0",
-    { per_page: 100 },
+    "/api/charge-points/v2.0",
+    { per_page: 100, cursor: "" },
     {
       initialData, // Use server-fetched data as initial
     }
@@ -753,7 +871,10 @@ export function useActiveSessions() {
   return useQuery<ApiResponse<unknown[]>, Error>({
     queryKey: activeSessionKeys.all,
     queryFn: async () => {
-      let url = "/api/sessions/v1.0?status=active";
+      // Filters are `filter[...]` with the field name in camelCase. A plain
+      // `status=active` is not a filter: the API ignores it and returns
+      // every session.
+      let url = "/api/sessions/v1.0?filter[status]=active&cursor=";
       url = appendTokenToUrl(url);
 
       const response = await fetch(url);
@@ -833,7 +954,7 @@ import { useGet } from "@/lib/hooks";
 export function ActiveSessionsWidget() {
   const { data, isLoading } = useGet(
     "/api/sessions/v1.0",
-    { status: "active", per_page: 1 },
+    { "filter[status]": "active", per_page: 100, cursor: FIRST_PAGE_CURSOR },
     {
       refetchInterval: 30 * 1000, // Refresh every 30 seconds
     }
@@ -841,8 +962,10 @@ export function ActiveSessionsWidget() {
 
   if (isLoading) return <div>Loading...</div>;
 
-  const activeCount = data?.meta?.total || 0;
-  return <div>Active Sessions: {activeCount}</div>;
+  // No total to read: the card states what the first page holds, and `100+`
+  // when a next page follows.
+  const activeCount = formatPageCount(data);
+  return <div>Active sessions: {activeCount}</div>;
 }
 ```
 
@@ -860,11 +983,11 @@ export function ActiveSessionsWidget() {
 
 **Implementation:**
 
-- Server-side pagination
+- Cursor pagination, a page at a time (Previous and Next, no page numbers)
 - Filtering and sorting
 - Export functionality (optional)
-- Paginated table of charge points
-- Client-side pagination using TanStack Query
+- Tables of charge points and sessions
+- Counts stated as `10+` while a next page follows, since there is no total
 
 ### Pattern 4: Form Demo (`/form`)
 
@@ -917,10 +1040,10 @@ import { usePost } from "@/lib/hooks";
 
 export function CreateChargePointForm() {
   const queryClient = useQueryClient();
-  const createMutation = usePost("/api/charge-points/v1.0", {
+  const createMutation = usePost("/api/charge-points/v2.0", {
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: ["ampeco", "api", "/api/charge-points/v1.0"],
+        queryKey: ["ampeco", "api", "/api/charge-points/v2.0"],
       });
     },
   });
@@ -1093,9 +1216,14 @@ https://{tenant-domain}/public-api/resources/{resource}/{version}
 #### Charge Points
 
 ```bash
-# List charge points
+# List charge points (v1.0's listing, read, create, update and delete are
+# deprecated; v2.0 is paged with a cursor only)
 GET /public-api/resources/charge-points/v2.0
-Query params: page, per_page, status, search
+Query params: cursor, per_page (max 100), include,
+              filter[name], filter[locationId], filter[type],
+              filter[networkStatus], filter[tag], filter[createdAfter], ...
+Statuses:     enabled, disabled, out of order, demo
+Note:         v2.0 has no filter for the status
 
 # Get single charge point
 GET /public-api/resources/charge-points/v2.0/{id}
@@ -1114,7 +1242,10 @@ Body: { name, status, ... }
 ```bash
 # List sessions
 GET /public-api/resources/sessions/v1.0
-Query params: page, per_page, status, charge_point_id, start_date, end_date
+Query params: cursor, per_page (max 100), include,
+              filter[status], filter[chargePointId], filter[userId],
+              filter[startedAfter], filter[endedBefore], ...
+Statuses:     unknown, pending, active, finished, failed, expired
 
 # Get single session
 GET /public-api/resources/sessions/v1.0/{id}
@@ -1125,7 +1256,7 @@ GET /public-api/resources/sessions/v1.0/{id}
 ```bash
 # List EVSEs
 GET /public-api/resources/evses/v2.1
-Query params: page, per_page, charge_point_id
+Query params: cursor, per_page (max 100), filter[chargePointId], ...
 
 # Get single EVSE
 GET /public-api/resources/evses/v2.1/{id}
@@ -1212,10 +1343,14 @@ For full API reference, see: <https://developers.ampeco.com/>
 
 ```tsx
 // For frequently changing data (sessions, real-time metrics)
-useGet("/api/sessions/v1.0", {}, { staleTime: 0, refetchInterval: 30 * 1000 });
+useGet(
+  "/api/sessions/v1.0",
+  { cursor: "" },
+  { staleTime: 0, refetchInterval: 30 * 1000 }
+);
 
 // For relatively static data (charge points, configurations)
-useGet("/api/charge-points/v1.0", {}, { staleTime: 5 * 60 * 1000 }); // 5 minutes
+useGet("/api/charge-points/v2.0", { cursor: "" }, { staleTime: 5 * 60 * 1000 }); // 5 minutes
 ```
 
 ### 2. API Calls
@@ -1233,11 +1368,13 @@ import { useGet } from "@/lib/hooks";
 
 export function Dashboard() {
   // Both queries run in parallel automatically
-  const { data: chargePoints } = useGet("/api/charge-points/v1.0", {
+  const { data: chargePoints } = useGet("/api/charge-points/v2.0", {
     per_page: 100,
+    cursor: "",
   });
   const { data: sessions } = useGet("/api/sessions/v1.0", {
     per_page: 100,
+    cursor: "",
   });
 
   // Queries are deduplicated - if multiple components use same query,

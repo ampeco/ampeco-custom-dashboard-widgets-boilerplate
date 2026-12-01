@@ -183,3 +183,64 @@ describe("/api proxy error statuses", () => {
     await expect(response.json()).resolves.toEqual({ data: [{ id: 1 }] });
   });
 });
+
+describe("/api proxy query parameters", () => {
+  beforeEach(() => {
+    request.mockReset();
+    mockedGetApiService.mockReturnValue({ request });
+    request.mockResolvedValue({ data: [] });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  /**
+   * The proxy reads "true", "false" and anything numeric back as a boolean or
+   * a number before passing the call on. A cursor is a base64url string and a
+   * filter value is text, so both have to survive that untouched.
+   */
+  it("should pass a cursor on unchanged", async () => {
+    const cursor = "eyJpZCI6MTAwLCJfcG9pbnRzVG9OZXh0SXRlbXMiOnRydWV9";
+
+    await GET(
+      new NextRequest(
+        `https://widgets.example.com/api/sessions/v1.0?cursor=${cursor}&per_page=10`
+      ),
+      { params: Promise.resolve({ path: ["sessions", "v1.0"] }) }
+    );
+
+    expect(request).toHaveBeenCalledWith("sessions/v1.0", {
+      method: "GET",
+      params: { cursor, per_page: 10 },
+    });
+  });
+
+  it("should keep an empty cursor empty, which is what asks for the first page", async () => {
+    await GET(
+      new NextRequest(
+        "https://widgets.example.com/api/sessions/v1.0?cursor=&per_page=100"
+      ),
+      { params: Promise.resolve({ path: ["sessions", "v1.0"] }) }
+    );
+
+    expect(request).toHaveBeenCalledWith("sessions/v1.0", {
+      method: "GET",
+      params: { cursor: "", per_page: 100 },
+    });
+  });
+
+  it("should pass a filter[...] key on with its brackets and its value", async () => {
+    await GET(
+      new NextRequest(
+        "https://widgets.example.com/api/sessions/v1.0?filter%5Bstatus%5D=active&cursor="
+      ),
+      { params: Promise.resolve({ path: ["sessions", "v1.0"] }) }
+    );
+
+    expect(request).toHaveBeenCalledWith("sessions/v1.0", {
+      method: "GET",
+      params: { "filter[status]": "active", cursor: "" },
+    });
+  });
+});

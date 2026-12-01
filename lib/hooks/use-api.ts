@@ -3,6 +3,10 @@
  *
  * Universal hooks for making API calls to AMPECO API.
  * These hooks can be used with any endpoint by passing the URL and parameters.
+ *
+ * A listing answer is a cursor page: `data`, plus `links` saying whether a
+ * page comes before or after it. It carries no total. `lib/utils/cursor.ts`
+ * reads those links and states a count without one.
  */
 
 import {
@@ -27,11 +31,24 @@ function createQueryKey(
 /**
  * Generic GET hook for fetching data from any AMPECO API endpoint
  *
+ * A listing is paged with a cursor: send `cursor` empty for the first page,
+ * and afterwards the value `lib/utils/cursor.ts` reads out of the previous
+ * answer's `links.next` or `links.prev`. Filters are `filter[...]` with the
+ * field name in camelCase.
+ *
  * @example
  * ```tsx
  * const { data, isLoading } = useGet(
- *   "/api/charge-points/v1.0",
- *   { page: 1, per_page: 10 }
+ *   "/api/charge-points/v2.0",
+ *   { per_page: 10, cursor: FIRST_PAGE_CURSOR }
+ * );
+ * ```
+ *
+ * @example Filtering a listing
+ * ```tsx
+ * const { data } = useGet(
+ *   "/api/sessions/v1.0",
+ *   { "filter[status]": "active", per_page: 100, cursor: FIRST_PAGE_CURSOR }
  * );
  * ```
  */
@@ -71,10 +88,10 @@ export function useGet<T = unknown>(
  * @example
  * ```tsx
  * const createMutation = usePost(
- *   "/api/charge-points/v1.0",
+ *   "/api/charge-points/v2.0",
  *   {
  *     onSuccess: () => {
- *       queryClient.invalidateQueries({ queryKey: ["ampeco", "api", "/api/charge-points/v1.0"] });
+ *       queryClient.invalidateQueries({ queryKey: ["ampeco", "api", "/api/charge-points/v2.0"] });
  *     }
  *   }
  * );
@@ -108,10 +125,10 @@ export function usePost<TData = unknown, TVariables = unknown>(
  * @example
  * ```tsx
  * const updateMutation = usePatch(
- *   "/api/charge-points/v1.0",
+ *   "/api/charge-points/v2.0",
  *   {
  *     onSuccess: () => {
- *       queryClient.invalidateQueries({ queryKey: ["ampeco", "api", "/api/charge-points/v1.0"] });
+ *       queryClient.invalidateQueries({ queryKey: ["ampeco", "api", "/api/charge-points/v2.0"] });
  *     }
  *   }
  * );
@@ -164,10 +181,10 @@ export function usePatch<TData = unknown, TVariables = unknown>(
  * @example
  * ```tsx
  * const replaceMutation = usePut(
- *   "/api/charge-points/v1.0",
+ *   "/api/charge-points/v2.0",
  *   {
  *     onSuccess: () => {
- *       queryClient.invalidateQueries({ queryKey: ["ampeco", "api", "/api/charge-points/v1.0"] });
+ *       queryClient.invalidateQueries({ queryKey: ["ampeco", "api", "/api/charge-points/v2.0"] });
  *     }
  *   }
  * );
@@ -219,10 +236,10 @@ export function usePut<TData = unknown, TVariables = unknown>(
  * @example
  * ```tsx
  * const deleteMutation = useDelete<void, string>(
- *   "/api/charge-points/v1.0",
+ *   "/api/charge-points/v2.0",
  *   {
  *     onSuccess: () => {
- *       queryClient.invalidateQueries({ queryKey: ["ampeco", "api", "/api/charge-points/v1.0"] });
+ *       queryClient.invalidateQueries({ queryKey: ["ampeco", "api", "/api/charge-points/v2.0"] });
  *     }
  *   }
  * );

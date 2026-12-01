@@ -19,45 +19,47 @@ export function ChargePointsList() {
   const queryClient = useQueryClient();
 
   // GET - Fetch list
-  const { data, isLoading } = useGet("/api/charge-points/v1.0", {
-    page: 1,
+  // `cursor` empty asks for the first page. Filters are `filter[...]` with
+  // the field name in camelCase; a plain `status` is ignored by the API.
+  const { data, isLoading } = useGet("/api/charge-points/v2.0", {
     per_page: 10,
-    status: "online",
+    cursor: "",
+    "filter[type]": "public",
   });
 
   // POST - Create
-  const createMutation = usePost("/api/charge-points/v1.0", {
+  const createMutation = usePost("/api/charge-points/v2.0", {
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: ["ampeco", "api", "/api/charge-points/v1.0"],
+        queryKey: ["ampeco", "api", "/api/charge-points/v2.0"],
       });
     },
   });
 
   // PATCH - Update
-  const updateMutation = usePatch("/api/charge-points/v1.0", {
+  const updateMutation = usePatch("/api/charge-points/v2.0", {
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: ["ampeco", "api", "/api/charge-points/v1.0"],
+        queryKey: ["ampeco", "api", "/api/charge-points/v2.0"],
       });
     },
   });
 
   // DELETE
-  const deleteMutation = useDelete<void, string>("/api/charge-points/v1.0", {
+  const deleteMutation = useDelete<void, string>("/api/charge-points/v2.0", {
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: ["ampeco", "api", "/api/charge-points/v1.0"],
+        queryKey: ["ampeco", "api", "/api/charge-points/v2.0"],
       });
     },
   });
 
   const handleCreate = () => {
-    createMutation.mutate({ name: "New CP", status: "offline" });
+    createMutation.mutate({ name: "New CP", status: "disabled" });
   };
 
   const handleUpdate = (id: string) => {
-    updateMutation.mutate({ id, data: { status: "online" } });
+    updateMutation.mutate({ id, data: { status: "enabled" } });
   };
 
   const handleDelete = (id: string) => {
@@ -125,15 +127,18 @@ const {resource}Keys = {
  * Hook to fetch {resource} list
  */
 export function use{ResourceName}(params?: {
-  page?: number;
+  /** Empty for the first page, then the value from links.next / links.prev */
+  cursor?: string;
   per_page?: number;
-  // Add other filter params
+  // Add other filter params, as filter[fieldName]
 }) {
   return useQuery<ApiResponse<unknown[]>, Error>({
     queryKey: {resource}Keys.list(params),
     queryFn: async () => {
       const searchParams = new URLSearchParams();
-      if (params?.page) searchParams.set("page", params.page.toString());
+      // Always send `cursor`, even empty: without it the listing falls back to
+      // page pagination, which is deprecated with a sunset date of 1 June 2026
+      searchParams.set("cursor", params?.cursor ?? "");
       if (params?.per_page)
         searchParams.set("per_page", params.per_page.toString());
       // Add other params
@@ -302,19 +307,19 @@ const evseKeys = {
 };
 
 export function useEvses(params?: {
-  page?: number;
+  cursor?: string;
   per_page?: number;
-  charge_point_id?: string;
+  chargePointId?: string;
 }) {
   return useQuery<ApiResponse<unknown[]>, Error>({
     queryKey: evseKeys.list(params),
     queryFn: async () => {
       const searchParams = new URLSearchParams();
-      if (params?.page) searchParams.set("page", params.page.toString());
+      searchParams.set("cursor", params?.cursor ?? "");
       if (params?.per_page)
         searchParams.set("per_page", params.per_page.toString());
-      if (params?.charge_point_id)
-        searchParams.set("charge_point_id", params.charge_point_id);
+      if (params?.chargePointId)
+        searchParams.set("filter[chargePointId]", params.chargePointId);
 
       let url = `/api/evses/v2.1${
         searchParams.toString() ? `?${searchParams.toString()}` : ""

@@ -22,7 +22,7 @@ import { useState, useEffect } from "react";
 import { useGet, usePatch } from "@/lib/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
-import { ApiResponse } from "@/lib/services/api";
+import { FIRST_PAGE_CURSOR, pageRecords } from "@/lib/utils/cursor";
 
 // Zod validation schema for charge point
 const chargePointSchema = z.object({
@@ -32,10 +32,12 @@ const chargePointSchema = z.object({
 
 type ChargePointFormData = z.infer<typeof chargePointSchema>;
 
-// Status options
+// Status options. These are the values `charge-points/v2.0` accepts: it
+// states a charge point that is fully operative as `enabled`, where v1.0 said
+// `active`. Sending `active` here is refused.
 const statusOptions: SelectOption<string>[] = [
   { label: "Select a status", value: "" },
-  { label: "Active", value: "active" },
+  { label: "Enabled", value: "enabled" },
   { label: "Disabled", value: "disabled" },
   { label: "Out of order", value: "out of order" },
   { label: "Demo", value: "demo" },
@@ -62,14 +64,14 @@ export function EditChargePointForm() {
     data: chargePointsResponse,
     isLoading: isLoadingChargePoints,
     error: chargePointsError,
-  } = useGet("/api/charge-points/v1.0", {
+  } = useGet("/api/charge-points/v2.0", {
     per_page: 100,
+    cursor: FIRST_PAGE_CURSOR,
   });
 
-  // Extract charge points array
-  const chargePoints =
-    (chargePointsResponse as ApiResponse<Record<string, unknown>[]>)?.data ||
-    [];
+  // Extract charge points array. The listing is paged with a cursor, so this
+  // offers the first 100 charge points rather than all of them.
+  const chargePoints = pageRecords(chargePointsResponse);
 
   // Use URL param if available, otherwise use selectedChargePointId from state
   const chargePointIdToFetch = idFromUrl || selectedChargePointId;
@@ -81,7 +83,7 @@ export function EditChargePointForm() {
     error: selectedError,
   } = useGet(
     chargePointIdToFetch
-      ? `/api/charge-points/v1.0/${chargePointIdToFetch}`
+      ? `/api/charge-points/v2.0/${chargePointIdToFetch}`
       : "",
     {},
     {
@@ -140,11 +142,11 @@ export function EditChargePointForm() {
   const updateMutation = usePatch<
     unknown,
     { id: string; data: ChargePointFormData }
-  >("/api/charge-points/v1.0", {
+  >("/api/charge-points/v2.0", {
     onSuccess: () => {
       // Invalidate queries to refetch data
       queryClient.invalidateQueries({
-        queryKey: ["ampeco", "api", "/api/charge-points/v1.0"],
+        queryKey: ["ampeco", "api", "/api/charge-points/v2.0"],
       });
       const idToInvalidate = idFromUrl || selectedChargePointId;
       if (idToInvalidate) {
@@ -152,7 +154,7 @@ export function EditChargePointForm() {
           queryKey: [
             "ampeco",
             "api",
-            `/api/charge-points/v1.0/${idToInvalidate}`,
+            `/api/charge-points/v2.0/${idToInvalidate}`,
           ],
         });
       }

@@ -16,6 +16,11 @@ An existing deployment needs no change to keep working after this update. Adding
   - Credentials AMPECO does not accept are a deployment problem, not an expired widget token: `/api/*` answers HTTP 500 with `{ "error": "The widget's API credentials were not accepted by AMPECO. Ask your administrator to check them." }`, and the page shows that message. A token endpoint that cannot be reached is reported as any other unreachable call, with HTTP 502
   - `.env.example`, the README, the integration guide, and the setup and deploy skills say which shape a tenant issues, which settings each shape fills, and that the secret is shown once when the token is created — a lost secret means regenerating the token
 
+- **Cursor pagination helpers**: `lib/utils/cursor.ts`
+  - `FIRST_PAGE_CURSOR` asks for the first page. It has to be sent even though it is empty: a listing that still accepts `page` falls back to page pagination when neither parameter is present
+  - `nextCursor()` and `prevCursor()` read a cursor out of an answer's own `links`, `pageRecords()` reads its records, and `formatPageCount()` states a count that has no total behind it
+  - `ApiResponse<T>` gained `links` and the cursor half of `meta` (`next_cursor`, `prev_cursor`, `path`). Its page fields (`current_page`, `last_page`, `total`) are marked deprecated and left in place, so a fork that still pages with `page` keeps compiling
+
 ### Security
 
 - **Refuse API calls when impersonation is off**: new optional setting `REQUIRE_IMPERSONATION`
@@ -23,6 +28,17 @@ An existing deployment needs no change to keep working after this update. Adding
   - When set to `true` and the widget token's `impersonate` claim is false, the API client does not call AMPECO. `/api/*` answers HTTP 403 with `{ "error": "Turn on \"Enable admin user impersonation\" in this widget's settings." }`, and the page shows that message. The check sits in the API client, so it covers the `/api` proxy and any Server Component that uses `getApiService()`
   - When not set, the call is made as before and the server logs a warning at startup
   - `.env.example` sets it, and the setup and deploy skills set it for a new deployment. Leave it unset only for a widget that is meant to show the same data to every admin, whatever their permissions
+
+### Fixed
+
+- **The example pages call the Public API the way the current spec requires.** They used a session filter the API ignores, page pagination the API deprecated, and a charge point resource whose operations are deprecated
+  - **Session filters.** The `/widget` page passed `status=active` as a plain query parameter. The sessions listing takes its filters as `filter[...]` with the field name in camelCase, so the plain one was dropped and the card counted every session. It now sends `filter[status]=active`. Valid statuses: `unknown`, `pending`, `active`, `finished`, `failed`, `expired`
+  - **Cursor pagination.** Every listing is now asked for with `cursor`: empty for the first page, and afterwards the value taken out of the previous answer's `links.next` or `links.prev`. A cursor is never built by hand. `page` is deprecated with a sunset date of 1 June 2026; the API still answers it, with `Deprecation` and `Sunset` headers
+  - **Counts without a total.** Only a page answer carries `meta.total`, so the pages no longer read one. A count states how many records the answer holds, with a `+` when a next page follows: `37`, `100`, or `100+` at the largest `per_page` of 100. The `/widget` card is now labelled **Active sessions** and the dashboard's **Total Sessions** card **Sessions**, because `100+` is not a total
+  - **The listings control is Previous and Next**, with no page numbers: a cursor answer says only whether a page comes before and after this one, so there is no page count to render and no last page to jump to. The library's `Pagination` component needs `totalItems` and `pageSize`, which a cursor answer cannot give it, so the control is built from the library's own `Button` (`app/listings/components/CursorPagination.tsx`)
+  - **Charge points v2.0.** The dashboard, listings and edit charge point pages moved off `charge-points/v1.0`, whose listing, read, create, update and delete are deprecated. v2.0 is paged with a cursor only, and states a fully operative charge point as `enabled` where v1.0 said `active`: the edit form's status options are now **Enabled** (`enabled`), **Disabled** (`disabled`), **Out of order** (`out of order`) and **Demo** (`demo`)
+  - **The dashboard's counts per status** come from the charge points on one page, because `charge-points/v2.0` has no filter for the status. The section says `Based on the first 100 charge points.` when a next page follows
+  - `CLAUDE.md`, the integration guide, the hook template, the API proxy's comments, the hook docblocks and the widget-scaffolding skill show these calls
 
 ### Changed
 
