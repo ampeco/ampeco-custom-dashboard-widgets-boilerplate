@@ -4,6 +4,18 @@
 
 An existing deployment needs no change to keep working after this update. Adding `REQUIRE_IMPERSONATION=true` is recommended.
 
+### Added
+
+- **An API token issued as a client ID and secret**: new settings `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET`
+  - A tenant issues its API token in one of two shapes, decided by its **API token security** setting: a single legacy token, or a token ID and a one-time secret. A newly provisioned tenant issues the pair, which the Public API refuses as a bearer — every call answered 401, and nothing in the answer said the credential was the wrong shape
+  - A deployment sets one shape. `AMPECO_API_TOKEN` is sent unchanged, as before. `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET` are exchanged at `POST https://{tenant}/public-api/oauth/token` with `grant_type=client_credentials`, and the bearer token that comes back is sent instead
+  - The credentials travel in the request body, never in HTTP Basic authentication as well: the endpoint rejects a request carrying both
+  - The bearer token stays in the widget server's memory. It is never sent to the browser, never written to a page and never logged, including in the development log lines that print a masked preview of a legacy token. It is reused until shortly before it expires and renewed then, so no call exchanges credentials of its own: the token endpoint allows 60 exchanges a minute per client ID. Requests that need the token at the same moment share one exchange
+  - The impersonation header keeps its shape, `Bearer {token}:{widget_token}`, with whichever credential the deployment uses as `{token}`
+  - Setting both shapes is a configuration error naming both, as is setting half the pair. Setting neither is reported as the missing token already was
+  - Credentials AMPECO does not accept are a deployment problem, not an expired widget token: `/api/*` answers HTTP 500 with `{ "error": "The widget's API credentials were not accepted by AMPECO. Ask your administrator to check them." }`, and the page shows that message. A token endpoint that cannot be reached is reported as any other unreachable call, with HTTP 502
+  - `.env.example`, the README, the integration guide, and the setup and deploy skills say which shape a tenant issues, which settings each shape fills, and that the secret is shown once when the token is created — a lost secret means regenerating the token
+
 ### Security
 
 - **Refuse API calls when impersonation is off**: new optional setting `REQUIRE_IMPERSONATION`
@@ -17,6 +29,9 @@ An existing deployment needs no change to keep working after this update. Adding
 - `getAmpecoConfig()` returns `requireImpersonation`, and `getRequireImpersonation()` reads the setting. A value other than `true` or `false` is rejected rather than ignored
 - With `REQUIRE_IMPERSONATION=true`, a token passed to `getApiService().request()` through the `jwtToken` option is used only when it is the token the middleware verified for that request: that token's claim is the only one the widget has checked
 - `CLAUDE.md` and the integration guide no longer describe `Bearer {api_token}` as a header the template sends, and state what impersonation off means for the data an admin sees
+- `getAmpecoConfig()` returns `credentials` in place of `apiToken`: `{ kind: "legacy", apiToken }` or `{ kind: "clientCredentials", clientId, clientSecret }`. A fork that read `config.apiToken` reads `config.credentials` instead. `getAmpecoApiToken()` is unchanged, and `getAmpecoCredentials()` reads the configured shape
+- `getAmpecoConfig().urls` gains `tokenEndpoint`, the tenant's OAuth token endpoint
+- The development log prints a masked preview of a legacy token as before. For a client ID and secret it prints the client ID and says a bearer token was exchanged, and never the bearer itself
 
 ## 0.6.0 (security fix)
 

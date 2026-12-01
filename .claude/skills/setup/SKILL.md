@@ -60,9 +60,11 @@ The script outputs `key=value` pairs. Parse them and present a formatted summary
 Setup Status:
   Node.js:       v22.15.0 (meets >= 20.9.0)
   npm:           10.9.2
-  .env:          exists (AMPECO_BASE_DOMAIN set, AMPECO_API_TOKEN set, REQUIRE_IMPERSONATION set)
+  .env:          exists (AMPECO_BASE_DOMAIN set, API credential set as a client ID and secret, REQUIRE_IMPERSONATION set)
   node_modules:  exists (@ampeco/ampeco-ui installed)
 ```
+
+`env_credential` says which credential shape `.env` carries: `legacy` (a single `AMPECO_API_TOKEN`), `client_credentials` (`AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET`), `not_set`, or one of two configuration errors the widget server refuses to start a call with — `both_shapes` (both set at once) and `incomplete_pair` (half the pair). Report either error and fix it in Phase 1 rather than proceeding.
 
 - If `node_version=not_found` or the version is below `20.9.0`, stop and tell the user to install/upgrade Node.js (recommend `nvm` or the official installer). Do NOT proceed past this phase.
 - If `--skip-check` is passed, skip this phase entirely.
@@ -101,36 +103,54 @@ The script sanitizes the input (strips protocol and trailing slashes) and checks
 - `http_status=404` or `403` — domain reachable but JWKS not found. Warn but allow proceeding.
 - `http_status=000` or connection error — domain not reachable. Ask the user to double-check.
 
-### Step 1c: `AMPECO_API_TOKEN`
+### Step 1c: The API credential
+
+A tenant issues its API token in one of two shapes, and which one depends on the tenant's **API token security** setting. A newly provisioned tenant issues the second.
+
+| What **Settings → API tokens** showed | What goes in `.env` |
+| --- | --- |
+| A single token value | `AMPECO_API_TOKEN` |
+| A token ID and a one-time secret | `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET` |
 
 **Directly ask for the value** — do NOT use AskUserQuestion here. Just output a text prompt like:
 
-> Please enter your AMPECO API token (found at: **AMPECO Dashboard → Settings → API Tokens**):
+> Please create an API token at **AMPECO Dashboard → Settings → API tokens** and paste what it gave you. If it showed a single token value, paste that. If it showed a token ID and a secret, paste both — the secret is shown only once, so copy it now.
 
-The user will paste their token as the next message. Mask it when confirming.
+The user will paste their credential as the next message. Mask it when confirming.
+
+Set one shape or the other. If the user pastes a pair, use it as the client ID and secret; the widget exchanges them for a short-lived bearer token on its own. A pair set as `AMPECO_API_TOKEN` is refused by AMPECO with 401 on every call, which is the mistake this step exists to prevent.
 
 ### Step 1d: Write `.env`
 
 Use the write-env script to create (or update) the `.env` file — do NOT use the Write tool (it triggers a permission prompt):
 
 ```bash
+# A legacy token, a single value
 bash .claude/skills/setup/scripts/write-env.sh "<sanitized_domain>" "<api_token>"
+
+# A token issued as an ID and a secret
+bash .claude/skills/setup/scripts/write-env.sh "<sanitized_domain>" --client-credentials "<client_id>" "<client_secret>"
 ```
+
+The script writes one credential shape, never both, and reports which it wrote as `shape=legacy` or `shape=client_credentials`.
 
 The script also writes `WIDGET_ORIGIN=http://localhost:3000`, the origin the widget is registered with in Phase 3. It makes the JWT audience check strict. If the dev server runs on another port, pass the origin as a third argument (e.g. `"http://localhost:3001"`) and use the same port in the widget URL.
 
-It also writes `REQUIRE_IMPERSONATION=true`. The widget then refuses to call AMPECO when its **Enable admin user impersonation** setting is off, because AMPECO would act as the admin who owns the API token and return the same data to every admin who can see the widget. Remove the line only for a widget that is meant to do exactly that.
+The `widget_origin` argument moves to the last position in both forms. It also writes `REQUIRE_IMPERSONATION=true`. The widget then refuses to call AMPECO when its **Enable admin user impersonation** setting is off, because AMPECO would act as the admin who owns the API token and return the same data to every admin who can see the widget. Remove the line only for a widget that is meant to do exactly that.
 
 The script outputs `result=created` or `result=updated`. After writing, show the contents with masked secrets:
 
 ```
 .env created:
   AMPECO_BASE_DOMAIN=<sanitized_domain>
-  AMPECO_API_TOKEN=<first4>...<last4>
+  AMPECO_CLIENT_ID=<client_id>
+  AMPECO_CLIENT_SECRET=<first4>...<last4>
   WIDGET_ORIGIN=http://localhost:3000
   REQUIRE_IMPERSONATION=true
   NODE_ENV=development
 ```
+
+For a legacy token the credential line is `AMPECO_API_TOKEN=<first4>...<last4>` instead.
 
 ---
 
@@ -211,7 +231,8 @@ If the widget doesn't load or shows errors, guide through these checks:
 
 - **"Missing JWT token" error:** The widget needs to be loaded through the AMPECO iframe, which gives it the JWT token (by postMessage or in the URL). Directly visiting `http://localhost:3000/dashboard` shows "JWT token is required" — that's expected. With postMessage delivery and sandbox options set, check that **Allow Same Origin** is enabled.
 - **JWT verification failed:** Check that `AMPECO_BASE_DOMAIN` matches the tenant that issued the JWT. Also check that `WIDGET_ORIGIN` in `.env` equals the origin of the widget URL registered in AMPECO (e.g. `http://localhost:3000`): same scheme, host and port.
-- **API 401/403 errors:** Verify `AMPECO_API_TOKEN` is correct and the token has the required permissions.
+- **API 401/403 errors:** Verify the API credential is correct and the token has the required permissions. A 401 on every call usually means a token issued as an ID and a secret was set as `AMPECO_API_TOKEN`: it is not a bearer token, so it must be set as `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET` for the widget to exchange it.
+- **HTTP 500 and "The widget's API credentials were not accepted by AMPECO":** AMPECO refused the client ID and secret. Check them, or regenerate the token — the secret is shown only once and cannot be read back.
 - **"Turn on \"Enable admin user impersonation\"":** the widget refused to call AMPECO because its impersonation toggle is off and `.env` has `REQUIRE_IMPERSONATION=true`. Turn the toggle on in the widget's settings and reload the back office page so a new token is issued.
 - **Blank iframe / CSP errors:** Check browser console for Content Security Policy errors. The AMPECO tenant needs to allow `http://localhost:3000` in its CSP.
 - **CORS errors:** The dev server should handle CORS for local development. Check browser console for specifics.

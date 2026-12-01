@@ -5,9 +5,23 @@
  * including URL construction and JWT settings.
  */
 
+/**
+ * The API credential a deployment configures
+ *
+ * A tenant issues an API token in one of two shapes, and which one it issues
+ * depends on its **API token security** setting. A legacy token is a single
+ * value the Public API accepts as the bearer. A token issued as a client ID and
+ * secret is not a bearer: it is exchanged for a short-lived bearer token at the
+ * tenant's OAuth token endpoint (see lib/services/ampeco-token.ts).
+ */
+export type AmpecoCredentials =
+  | { kind: "legacy"; apiToken: string }
+  | { kind: "clientCredentials"; clientId: string; clientSecret: string };
+
 interface AmpecoConfig {
   baseDomain: string;
-  apiToken: string;
+  /** The API credential this deployment configured, in whichever shape it is */
+  credentials: AmpecoCredentials;
   /** Widget's own public origin (from WIDGET_ORIGIN), or null when not set */
   widgetOrigin: string | null;
   /** Refuse API calls when the widget token's impersonate claim is false (from REQUIRE_IMPERSONATION) */
@@ -15,6 +29,8 @@ interface AmpecoConfig {
   urls: {
     publicKey: string;
     apiBase: string;
+    /** OAuth token endpoint, where a client ID and secret are exchanged for a bearer token */
+    tokenEndpoint: string;
     tenant: string;
   };
   jwt: {
@@ -27,7 +43,7 @@ interface AmpecoConfig {
  * Validates required environment variables
  */
 function validateEnv(): void {
-  const required = ["AMPECO_BASE_DOMAIN", "AMPECO_API_TOKEN"];
+  const required = ["AMPECO_BASE_DOMAIN"];
   const missing = required.filter((key) => !process.env[key]);
 
   if (missing.length > 0) {
@@ -123,6 +139,57 @@ export function getRequireImpersonation(): boolean {
 }
 
 /**
+ * Reads the API credential this deployment configured
+ *
+ * A tenant issues an API token in one of two shapes, so a deployment sets one
+ * of two things:
+ *
+ * | Configured                             | Sent to the Public API              |
+ * | -------------------------------------- | ----------------------------------- |
+ * | `AMPECO_API_TOKEN`, a legacy token     | that token, unchanged               |
+ * | `AMPECO_CLIENT_ID` + `AMPECO_CLIENT_SECRET` | a bearer token obtained by exchanging them |
+ *
+ * Setting both is a configuration error: the widget would have to guess which
+ * credential the deployment meant to use.
+ * @returns The credential, in whichever shape it was configured
+ * @throws Error if neither shape, both shapes, or half of the pair is set
+ */
+export function getAmpecoCredentials(): AmpecoCredentials {
+  const apiToken = process.env.AMPECO_API_TOKEN?.trim();
+  const clientId = process.env.AMPECO_CLIENT_ID?.trim();
+  const clientSecret = process.env.AMPECO_CLIENT_SECRET?.trim();
+
+  if (apiToken && (clientId || clientSecret)) {
+    throw new Error(
+      "Both API credential shapes are configured: AMPECO_API_TOKEN and " +
+        "AMPECO_CLIENT_ID/AMPECO_CLIENT_SECRET. Set the one your tenant issued, not both"
+    );
+  }
+
+  if (clientId && clientSecret) {
+    return { kind: "clientCredentials", clientId, clientSecret };
+  }
+
+  if (clientId || clientSecret) {
+    throw new Error(
+      `Missing required environment variables: ${
+        clientId ? "AMPECO_CLIENT_SECRET" : "AMPECO_CLIENT_ID"
+      }. A token issued as a client ID and secret needs both`
+    );
+  }
+
+  if (apiToken) {
+    return { kind: "legacy", apiToken };
+  }
+
+  throw new Error(
+    "Missing required environment variables: AMPECO_API_TOKEN, or " +
+      "AMPECO_CLIENT_ID and AMPECO_CLIENT_SECRET. Settings > API tokens issues " +
+      "one of the two shapes, depending on the tenant's API token security setting"
+  );
+}
+
+/**
  * Gets AMPECO configuration from environment variables
  * @returns AmpecoConfig object with URLs and settings
  */
@@ -131,17 +198,17 @@ export function getAmpecoConfig(): AmpecoConfig {
 
   const rawDomain = process.env.AMPECO_BASE_DOMAIN!;
   const baseDomain = normalizeDomain(rawDomain);
-  const apiToken = process.env.AMPECO_API_TOKEN!;
   const tenant = `${getTenantUrlScheme()}://${baseDomain}`;
 
   return {
     baseDomain,
-    apiToken,
+    credentials: getAmpecoCredentials(),
     widgetOrigin: getWidgetOrigin(),
     requireImpersonation: getRequireImpersonation(),
     urls: {
       publicKey: `${tenant}/.well-known/jwks.json`,
       apiBase: `${tenant}/public-api/resources`,
+      tokenEndpoint: `${tenant}/public-api/oauth/token`,
       tenant,
     },
     jwt: {

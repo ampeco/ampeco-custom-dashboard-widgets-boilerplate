@@ -43,6 +43,8 @@ If the user is deploying for the first time or wants to use the deploy button:
 https://vercel.com/new/clone?repository-url=https://github.com/{username}/{repo}&env=AMPECO_BASE_DOMAIN,AMPECO_API_TOKEN,WIDGET_ORIGIN,REQUIRE_IMPERSONATION
 ```
 
+If the tenant issued the API token as an ID and a secret rather than a single value, swap `AMPECO_API_TOKEN` in that `env` list for `AMPECO_CLIENT_ID,AMPECO_CLIENT_SECRET`.
+
 #### Option B: Manual Vercel Setup (Existing Project)
 
 If connecting an existing repository:
@@ -70,14 +72,17 @@ Guide the user to configure these in Vercel Settings > Environment Variables:
 | Variable | Description | Example | Validation |
 |----------|-------------|---------|------------|
 | `AMPECO_BASE_DOMAIN` | Production tenant hostname (no https://) | `company.charge.ampeco.tech` | Must NOT include `https://` or trailing `/` |
-| `AMPECO_API_TOKEN` | Production API token from AMPECO | `sk_live_xxxx...` | Should start with `sk_live_` for production |
+| `AMPECO_API_TOKEN` | Production API token from AMPECO, when the tenant issued it as a single value | `9f1c2e4a-...` | Set this **or** the client ID and secret below, never both |
+| `AMPECO_CLIENT_ID` | Token ID, when the tenant issued the token as an ID and a secret | `42` | Needs `AMPECO_CLIENT_SECRET` beside it |
+| `AMPECO_CLIENT_SECRET` | The one-time secret shown when that token was created | `xxxx...` | Shown once; a lost secret means regenerating the token |
 | `WIDGET_ORIGIN` | Public origin of the deployed widget | `https://my-widget.vercel.app` | Scheme and host only, no path. Must equal the origin of "URL to embed" |
 | `REQUIRE_IMPERSONATION` | Refuse API calls when the widget's impersonation setting is off | `true` | `true` or left out entirely |
 
 **Important checks:**
 - Set variables for **Production** environment (optionally Preview/Development)
 - `AMPECO_BASE_DOMAIN` is bare hostname only (e.g., `demo.charge.ampeco.tech` NOT `https://demo.charge.ampeco.tech/`)
-- Production API token should start with `sk_live_` (not `sk_test_`)
+- Set exactly one credential shape. Both at once, or half the pair, is a configuration error the widget server reports instead of calling AMPECO
+- A token issued as an ID and a secret is not a bearer token. Set as `AMPECO_API_TOKEN` it is refused with 401 on every call
 - `WIDGET_ORIGIN` is the production origin, not the `http://localhost:3000` used during development. Without it the JWT audience check is not strict
 - Set `REQUIRE_IMPERSONATION=true`. Without it, a widget whose **Enable admin user impersonation** setting is off calls AMPECO with the permissions of the admin who owns the API token, and every admin who can see the widget reads and changes data with those permissions. Leave it out only for a widget that is meant to show the same data to every admin, whatever their permissions
 
@@ -156,7 +161,8 @@ Guide the user through verification:
 | Issue | Cause | Solution |
 |-------|-------|----------|
 | Blank iframe | CSP blocking | Check frame-ancestors in response headers |
-| 401 errors | Wrong API token | Verify AMPECO_API_TOKEN is production token |
+| 401 errors | Wrong API token, or a token issued as an ID and a secret set as `AMPECO_API_TOKEN` | Verify the credential is the production one, and that an ID-and-secret token is set as `AMPECO_CLIENT_ID` + `AMPECO_CLIENT_SECRET` |
+| `The widget's API credentials were not accepted by AMPECO...`, 500 | AMPECO refused the client ID and secret | Check them, or regenerate the token; the secret is shown only once |
 | CORS errors | Missing CORS config | Check Next.js middleware allows AMPECO domains |
 | No data | Impersonation disabled | Enable "Admin user impersonation" in AMPECO |
 | `Turn on "Enable admin user impersonation"...`, 403 | Impersonation off while `REQUIRE_IMPERSONATION=true` | Tick "Enable admin user impersonation" on the widget, then reload the back office page so a new token is issued |
@@ -186,7 +192,17 @@ Before considering deployment complete, verify:
 **Environment Variables:**
 ```
 AMPECO_BASE_DOMAIN=company.charge.ampeco.tech
-AMPECO_API_TOKEN=sk_live_xxxxx
+AMPECO_API_TOKEN=xxxxx
+WIDGET_ORIGIN=https://{your-vercel-domain}
+REQUIRE_IMPERSONATION=true
+```
+
+or, for a tenant that issues the token as an ID and a secret:
+
+```
+AMPECO_BASE_DOMAIN=company.charge.ampeco.tech
+AMPECO_CLIENT_ID=42
+AMPECO_CLIENT_SECRET=xxxxx
 WIDGET_ORIGIN=https://{your-vercel-domain}
 REQUIRE_IMPERSONATION=true
 ```

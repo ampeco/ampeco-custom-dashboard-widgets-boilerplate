@@ -6,21 +6,26 @@
 
 import { ApiService } from "@/lib/services/api";
 import {
+  ApiCredentialsRejectedError,
   ApiRequestError,
   ApiUnreachableError,
   ImpersonationRequiredError,
 } from "@/lib/utils/api-error";
 import { getJwtContext } from "@/lib/auth/get-jwt-context";
+import type { AmpecoCredentials } from "@/lib/config/ampeco";
+import { clearCachedBearerToken } from "@/lib/services/ampeco-token";
 
 let requireImpersonation = false;
+let credentials: AmpecoCredentials = { kind: "legacy", apiToken: "api-token" };
 
 jest.mock("@/lib/config/ampeco", () => ({
   getAmpecoConfig: () => ({
-    apiToken: "api-token",
+    credentials,
     requireImpersonation,
     urls: {
       apiBase: "https://demo.charge.ampeco.tech/public-api/resources",
       tenant: "https://demo.charge.ampeco.tech",
+      tokenEndpoint: "https://demo.charge.ampeco.tech/public-api/oauth/token",
     },
   }),
 }));
@@ -69,6 +74,8 @@ describe("ApiService.request", () => {
 
   beforeEach(() => {
     requireImpersonation = false;
+    credentials = { kind: "legacy", apiToken: "api-token" };
+    clearCachedBearerToken();
     mockedGetJwtContext.mockResolvedValue(jwtContext(true));
   });
 
@@ -276,6 +283,176 @@ describe("ApiService.request without REQUIRE_IMPERSONATION", () => {
     await expect(
       new ApiService().request("charge-points/v2.0")
     ).rejects.toThrow("Authentication required");
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("ApiService.request with each credential shape", () => {
+  const originalFetch = global.fetch;
+
+  /** Reads the Authorization header the client sent on a call */
+  function authHeaderOf(fetchMock: jest.Mock): string {
+    const [, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    return (init.headers as Record<string, string>).Authorization;
+  }
+
+  beforeEach(() => {
+    requireImpersonation = false;
+    clearCachedBearerToken();
+    mockedGetJwtContext.mockResolvedValue(jwtContext(true));
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    credentials = { kind: "legacy", apiToken: "api-token" };
+    clearCachedBearerToken();
+    jest.restoreAllMocks();
+  });
+
+  it("should send a legacy token as the bearer, unchanged", async () => {
+    credentials = { kind: "legacy", apiToken: "api-token" };
+    const fetchMock = jest.fn(async () => jsonResponse({ data: [] }, 200));
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await new ApiService().request("charge-points/v2.0");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(authHeaderOf(fetchMock)).toBe("Bearer api-token:widget-jwt");
+  });
+
+  it("should send the exchanged bearer token in place of the legacy one", async () => {
+    credentials = {
+      kind: "clientCredentials",
+      clientId: "42",
+      clientSecret: "a-client-secret",
+    };
+    const fetchMock = jest.fn(async (url: string) =>
+      url.endsWith("/public-api/oauth/token")
+        ? jsonResponse(
+            {
+              access_token: "exchanged-bearer",
+              token_type: "Bearer",
+              expires_in: 3600,
+            },
+            200
+          )
+        : jsonResponse({ data: [] }, 200)
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await new ApiService().request("charge-points/v2.0");
+
+    // The impersonation header keeps its shape; only the token changes.
+    const [, resourceCall] = fetchMock.mock.calls as unknown as [
+      string,
+      RequestInit,
+    ][];
+    expect(resourceCall[1].headers as Record<string, string>).toMatchObject({
+      Authorization: "Bearer exchanged-bearer:widget-jwt",
+    });
+  });
+
+  it("should exchange once and reuse the bearer across calls", async () => {
+    credentials = {
+      kind: "clientCredentials",
+      clientId: "42",
+      clientSecret: "a-client-secret",
+    };
+    const fetchMock = jest.fn(async (url: string) =>
+      url.endsWith("/public-api/oauth/token")
+        ? jsonResponse(
+            {
+              access_token: "exchanged-bearer",
+              token_type: "Bearer",
+              expires_in: 3600,
+            },
+            200
+          )
+        : jsonResponse({ data: [] }, 200)
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const client = new ApiService();
+    await client.request("charge-points/v2.0");
+    await client.request("charge-points/v2.0");
+    await client.request("sessions/v1.0");
+
+    const exchanges = fetchMock.mock.calls.filter(([url]) =>
+      (url as string).endsWith("/public-api/oauth/token")
+    );
+    // The token endpoint allows 60 exchanges a minute per client ID, which a
+    // per-request exchange would exhaust.
+    expect(exchanges).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("should report credentials AMPECO refuses as a deployment problem", async () => {
+    credentials = {
+      kind: "clientCredentials",
+      clientId: "42",
+      clientSecret: "the-wrong-secret",
+    };
+    const fetchMock = jest.fn(async () =>
+      jsonResponse(
+        {
+          error: "invalid_client",
+          error_description: "Client authentication failed.",
+        },
+        401
+      )
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const error = (await new ApiService()
+      .request("charge-points/v2.0")
+      .catch((thrown: unknown) => thrown)) as ApiRequestError;
+
+    expect(error).toBeInstanceOf(ApiCredentialsRejectedError);
+    // Not 401: that says the admin's widget token expired and reloading helps.
+    expect(error.status).toBe(500);
+    expect(error.message).toBe(
+      "The widget's API credentials were not accepted by AMPECO. Ask your administrator to check them."
+    );
+    // The resource was never called with a credential AMPECO refused.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("should report a token endpoint it cannot reach as unreachable", async () => {
+    credentials = {
+      kind: "clientCredentials",
+      clientId: "42",
+      clientSecret: "a-client-secret",
+    };
+    global.fetch = jest.fn(async () => {
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
+
+    const error = await new ApiService()
+      .request("charge-points/v2.0")
+      .catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(ApiUnreachableError);
+    expect(error).not.toBeInstanceOf(ApiRequestError);
+  });
+
+  it("should not exchange credentials for a call it refuses anyway", async () => {
+    requireImpersonation = true;
+    credentials = {
+      kind: "clientCredentials",
+      clientId: "42",
+      clientSecret: "a-client-secret",
+    };
+    mockedGetJwtContext.mockResolvedValue(jwtContext(false));
+    const fetchMock = jest.fn(async () => jsonResponse({ data: [] }, 200));
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(
+      new ApiService().request("charge-points/v2.0")
+    ).rejects.toBeInstanceOf(ImpersonationRequiredError);
 
     expect(fetchMock).not.toHaveBeenCalled();
   });

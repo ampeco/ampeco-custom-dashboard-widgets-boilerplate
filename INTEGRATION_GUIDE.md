@@ -68,7 +68,7 @@ If you select any sandbox option and use postMessage delivery, **Allow Same Orig
 
 **Important:** Enable **Enable admin user impersonation** so that the widget's API calls act as the admin who is viewing it, and AMPECO filters the data by that admin's permissions.
 
-With it off, AMPECO still accepts the widget's calls, but acts as the admin who owns `AMPECO_API_TOKEN`. Every admin who can see the widget then reads and changes data with that admin's permissions, whatever their own. Set `REQUIRE_IMPERSONATION=true` (see [Environment Variables](#environment-variables)) so the widget refuses to make those calls.
+With it off, AMPECO still accepts the widget's calls, but acts as the admin who owns the API token. Every admin who can see the widget then reads and changes data with that admin's permissions, whatever their own. Set `REQUIRE_IMPERSONATION=true` (see [Environment Variables](#environment-variables)) so the widget refuses to make those calls.
 
 ## Widget Configuration
 
@@ -78,10 +78,34 @@ Set the following in your deployment platform:
 
 ```bash
 AMPECO_BASE_DOMAIN=demo.charge.ampeco.tech
-AMPECO_API_TOKEN=sk_live_your_token_here
+AMPECO_API_TOKEN=your_legacy_token_here
 WIDGET_ORIGIN=https://your-widget.com
 REQUIRE_IMPERSONATION=true
 ```
+
+#### The API credential
+
+A tenant issues an API token in one of two shapes, and which one you get depends on the tenant's **API token security** setting. A newly provisioned tenant issues the client ID and secret pair. Look at what **Settings > API tokens** gave you and fill in that shape:
+
+| What the back office gave you | What you set | What the widget sends |
+| --- | --- | --- |
+| A single token value | `AMPECO_API_TOKEN` | that token, unchanged |
+| A token ID and a secret | `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET` | a bearer token obtained by exchanging them |
+
+```bash
+# A tenant that issues a client ID and secret instead
+AMPECO_BASE_DOMAIN=demo.charge.ampeco.tech
+AMPECO_CLIENT_ID=42
+AMPECO_CLIENT_SECRET=your_client_secret_here
+```
+
+**The secret is shown once, when the token is created.** Copy it then. A lost secret cannot be read back from the back office: regenerate the token, which issues a new secret and stops the old one working.
+
+Set one shape or the other. Setting both is a configuration error, and so is setting a client ID without its secret: the widget server reports it instead of guessing which credential you meant.
+
+A client ID and secret are not a bearer token. The widget exchanges them at `POST https://{AMPECO_BASE_DOMAIN}/public-api/oauth/token` with `grant_type=client_credentials`, and the Public API accepts the bearer token that comes back. That bearer is valid for one hour. The widget server keeps it in memory, reuses it and renews it before it expires, so a call never exchanges credentials of its own — the token endpoint allows 60 exchanges a minute per client ID. The bearer is never sent to the browser, never written to a page and never logged.
+
+If AMPECO refuses the credentials, `/api/*` answers HTTP 500 with `{ "error": "The widget's API credentials were not accepted by AMPECO. Ask your administrator to check them." }`, and the page shows that message. It is not reported as an expired widget token, because reloading the page would not fix it. A token endpoint the widget cannot reach is reported as any other unreachable call, with HTTP 502.
 
 `WIDGET_ORIGIN` is the widget's own public origin: the scheme, host and port of the **URL to embed**, without a path. AMPECO puts this origin in the `aud` (audience) claim of every JWT it issues for the widget.
 
@@ -91,7 +115,7 @@ REQUIRE_IMPERSONATION=true
 `REQUIRE_IMPERSONATION` decides what the widget does when its **Enable admin user impersonation** setting is off.
 
 - **`true` (recommended):** the widget does not call AMPECO at all. `/api/*` answers HTTP 403 with `{ "error": "Turn on \"Enable admin user impersonation\" in this widget's settings." }`, and the page shows that message. The check sits in the API client, so it covers the `/api` proxy and any Server Component that uses `getApiService()`
-- **Not set:** the widget calls AMPECO as before, with the permissions of the admin who owns `AMPECO_API_TOKEN`. The server logs a warning at startup. Use this only to keep an existing deployment running until you add the setting, or for a widget that is meant to show the same data to every admin, whatever their permissions
+- **Not set:** the widget calls AMPECO as before, with the permissions of the admin who owns the API token. The server logs a warning at startup. Use this only to keep an existing deployment running until you add the setting, or for a widget that is meant to show the same data to every admin, whatever their permissions
 
 With `REQUIRE_IMPERSONATION=true`, a token passed to `getApiService().request()` through the `jwtToken` option is used only when it is the token the middleware verified for that request. That token's `impersonate` claim is the only one the widget has checked.
 
@@ -193,7 +217,7 @@ ampeco-custom-widget-template/
    Edit `.env` and fill in:
 
    - `AMPECO_BASE_DOMAIN` - Your AMPECO tenant domain (e.g., `demo.charge.ampeco.tech`)
-   - `AMPECO_API_TOKEN` - Your AMPECO API token (from Settings > API Tokens)
+   - `AMPECO_API_TOKEN` - Your AMPECO API token (from Settings > API tokens), **or** `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET` if your tenant issued the token as an ID and a secret. See [The API credential](#the-api-credential)
    - `WIDGET_ORIGIN` - `http://localhost:3000` (the origin of the **URL to embed** you register for local development)
    - `REQUIRE_IMPERSONATION` - `true`, so the widget refuses API calls when the widget's impersonation setting is off
    - `NODE_ENV` - development
@@ -1139,7 +1163,7 @@ For full API reference, see: <https://developers.ampeco.com/>
 
 ✅ **Set `REQUIRE_IMPERSONATION=true`**
 
-- With the widget's **Enable admin user impersonation** setting off, AMPECO acts as the admin who owns `AMPECO_API_TOKEN`, so every admin who can see the widget reads and changes data with that admin's permissions
+- With the widget's **Enable admin user impersonation** setting off, AMPECO acts as the admin who owns the API token, so every admin who can see the widget reads and changes data with that admin's permissions
 - Leave it unset only for a widget that is meant to show the same data to every admin, whatever their permissions
 
 ### 3. API Token Security
@@ -1274,7 +1298,7 @@ export function Dashboard() {
 
 **Solutions:**
 
-1. Verify `AMPECO_API_TOKEN` is correct
+1. Verify the API credential is correct: `AMPECO_API_TOKEN`, or `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET`. A token issued as an ID and a secret is refused with 401 if it is set as `AMPECO_API_TOKEN`: it is not a bearer token, and must be set as the pair so the widget exchanges it
 2. Check that JWT token includes `impersonate: true`
 3. Verify authorization header format: `Bearer {api_token}:{jwt_token}`
 4. Check API endpoint URL is correct (use `/public-api/resources/`)

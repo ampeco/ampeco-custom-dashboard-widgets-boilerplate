@@ -4,6 +4,7 @@
 
 import {
   getAmpecoConfig,
+  getAmpecoCredentials,
   getAmpecoBaseDomain,
   getAmpecoApiToken,
   getAmpecoTenantOrigin,
@@ -22,6 +23,9 @@ describe("Ampeco Config", () => {
     delete process.env.WIDGET_ORIGIN;
     delete process.env.TENANT_URL_SCHEME;
     delete process.env.REQUIRE_IMPERSONATION;
+    delete process.env.AMPECO_API_TOKEN;
+    delete process.env.AMPECO_CLIENT_ID;
+    delete process.env.AMPECO_CLIENT_SECRET;
   });
 
   afterAll(() => {
@@ -36,7 +40,10 @@ describe("Ampeco Config", () => {
       const config = getAmpecoConfig();
 
       expect(config.baseDomain).toBe("demo.charge.ampeco.tech");
-      expect(config.apiToken).toBe("sk_test_token");
+      expect(config.credentials).toEqual({
+        kind: "legacy",
+        apiToken: "sk_test_token",
+      });
       expect(config.urls.publicKey).toBe(
         "https://demo.charge.ampeco.tech/.well-known/jwks.json"
       );
@@ -44,6 +51,9 @@ describe("Ampeco Config", () => {
         "https://demo.charge.ampeco.tech/public-api/resources"
       );
       expect(config.urls.tenant).toBe("https://demo.charge.ampeco.tech");
+      expect(config.urls.tokenEndpoint).toBe(
+        "https://demo.charge.ampeco.tech/public-api/oauth/token"
+      );
       expect(config.jwt.algorithm).toBe("ES256");
       expect(config.jwt.clockTolerance).toBe(30);
     });
@@ -73,12 +83,87 @@ describe("Ampeco Config", () => {
       );
     });
 
-    it("should throw error if AMPECO_API_TOKEN is missing", () => {
+    it("should throw error if no API credential is configured", () => {
       process.env.AMPECO_BASE_DOMAIN = "demo.charge.ampeco.tech";
-      delete process.env.AMPECO_API_TOKEN;
 
       expect(() => getAmpecoConfig()).toThrow(
-        "Missing required environment variables"
+        "Missing required environment variables: AMPECO_API_TOKEN, or AMPECO_CLIENT_ID and AMPECO_CLIENT_SECRET"
+      );
+    });
+
+    it("should return client credentials when they are configured", () => {
+      process.env.AMPECO_BASE_DOMAIN = "demo.charge.ampeco.tech";
+      process.env.AMPECO_CLIENT_ID = "42";
+      process.env.AMPECO_CLIENT_SECRET = "a-client-secret";
+
+      expect(getAmpecoConfig().credentials).toEqual({
+        kind: "clientCredentials",
+        clientId: "42",
+        clientSecret: "a-client-secret",
+      });
+    });
+  });
+
+  describe("getAmpecoCredentials", () => {
+    it("should return the legacy token when only it is set", () => {
+      process.env.AMPECO_API_TOKEN = "sk_test_token";
+
+      expect(getAmpecoCredentials()).toEqual({
+        kind: "legacy",
+        apiToken: "sk_test_token",
+      });
+    });
+
+    it("should return the pair when a client ID and secret are set", () => {
+      process.env.AMPECO_CLIENT_ID = "42";
+      process.env.AMPECO_CLIENT_SECRET = "a-client-secret";
+
+      expect(getAmpecoCredentials()).toEqual({
+        kind: "clientCredentials",
+        clientId: "42",
+        clientSecret: "a-client-secret",
+      });
+    });
+
+    it("should name both shapes when both are configured", () => {
+      process.env.AMPECO_API_TOKEN = "sk_test_token";
+      process.env.AMPECO_CLIENT_ID = "42";
+      process.env.AMPECO_CLIENT_SECRET = "a-client-secret";
+
+      expect(() => getAmpecoCredentials()).toThrow(
+        "Both API credential shapes are configured: AMPECO_API_TOKEN and AMPECO_CLIENT_ID/AMPECO_CLIENT_SECRET"
+      );
+    });
+
+    it("should reject a legacy token set next to a client ID alone", () => {
+      process.env.AMPECO_API_TOKEN = "sk_test_token";
+      process.env.AMPECO_CLIENT_ID = "42";
+
+      expect(() => getAmpecoCredentials()).toThrow(
+        "Both API credential shapes are configured"
+      );
+    });
+
+    it("should name the missing half of the pair", () => {
+      process.env.AMPECO_CLIENT_ID = "42";
+
+      expect(() => getAmpecoCredentials()).toThrow(
+        "Missing required environment variables: AMPECO_CLIENT_SECRET"
+      );
+
+      delete process.env.AMPECO_CLIENT_ID;
+      process.env.AMPECO_CLIENT_SECRET = "a-client-secret";
+
+      expect(() => getAmpecoCredentials()).toThrow(
+        "Missing required environment variables: AMPECO_CLIENT_ID"
+      );
+    });
+
+    it("should treat a blank value as not set", () => {
+      process.env.AMPECO_API_TOKEN = "   ";
+
+      expect(() => getAmpecoCredentials()).toThrow(
+        "Missing required environment variables: AMPECO_API_TOKEN, or AMPECO_CLIENT_ID and AMPECO_CLIENT_SECRET"
       );
     });
   });
