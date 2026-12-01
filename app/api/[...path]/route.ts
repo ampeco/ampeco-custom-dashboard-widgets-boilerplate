@@ -30,6 +30,8 @@ interface RouteParams {
  * | AMPECO answered with an error status                 | the same status |
  * | AMPECO was not called: the widget token has          | 403             |
  * | impersonation off and REQUIRE_IMPERSONATION is true  |                 |
+ * | AMPECO did not accept this widget's own API          | 500             |
+ * | credentials                                          |                 |
  * | AMPECO could not be reached, or did not answer       | 502             |
  * | Any other error in the widget server                 | 500             |
  *

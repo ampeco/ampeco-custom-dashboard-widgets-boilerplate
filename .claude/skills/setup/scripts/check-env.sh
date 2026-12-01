@@ -18,10 +18,25 @@ if [ -f ".env" ]; then
     else
         echo "env_AMPECO_BASE_DOMAIN=not_set"
     fi
-    if grep -q "^AMPECO_API_TOKEN=" .env 2>/dev/null; then
-        echo "env_AMPECO_API_TOKEN=set"
+    # A tenant issues its API token either as a single legacy value or as a
+    # client ID and a secret. Exactly one of the two shapes belongs in .env.
+    HAS_API_TOKEN=no
+    HAS_CLIENT_ID=no
+    HAS_CLIENT_SECRET=no
+    grep -q "^AMPECO_API_TOKEN=." .env 2>/dev/null && HAS_API_TOKEN=yes
+    grep -q "^AMPECO_CLIENT_ID=." .env 2>/dev/null && HAS_CLIENT_ID=yes
+    grep -q "^AMPECO_CLIENT_SECRET=." .env 2>/dev/null && HAS_CLIENT_SECRET=yes
+
+    if [ "$HAS_API_TOKEN" = "yes" ] && { [ "$HAS_CLIENT_ID" = "yes" ] || [ "$HAS_CLIENT_SECRET" = "yes" ]; }; then
+        echo "env_credential=both_shapes"
+    elif [ "$HAS_CLIENT_ID" = "yes" ] && [ "$HAS_CLIENT_SECRET" = "yes" ]; then
+        echo "env_credential=client_credentials"
+    elif [ "$HAS_CLIENT_ID" = "yes" ] || [ "$HAS_CLIENT_SECRET" = "yes" ]; then
+        echo "env_credential=incomplete_pair"
+    elif [ "$HAS_API_TOKEN" = "yes" ]; then
+        echo "env_credential=legacy"
     else
-        echo "env_AMPECO_API_TOKEN=not_set"
+        echo "env_credential=not_set"
     fi
     if grep -q "^WIDGET_ORIGIN=." .env 2>/dev/null; then
         echo "env_WIDGET_ORIGIN=set"

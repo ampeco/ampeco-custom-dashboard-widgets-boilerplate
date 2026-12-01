@@ -33,7 +33,7 @@ To customize the deploy button for your repository:
 4. **Environment variables** are pre-configured in the button:
 
    - `AMPECO_BASE_DOMAIN` - Your AMPECO tenant domain
-   - `AMPECO_API_TOKEN` - Your AMPECO API token
+   - `AMPECO_API_TOKEN` - Your AMPECO API token, if your tenant issued it as a single value. If it issued a token ID and a secret instead, add `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET` to the button's `env` list in place of it
 
 5. **Example customized URL**:
 
@@ -55,7 +55,14 @@ This project deploys with Vercel's GitHub integration. Configure it as follows:
 ### Required environment variables
 
 - `AMPECO_BASE_DOMAIN` – your AMPECO tenant domain (e.g., `demo.charge.ampeco.tech`)
-- `AMPECO_API_TOKEN` – AMPECO API token
+- the API token from **Settings > API tokens**, in whichever of the two shapes your tenant issued it:
+
+| What the back office gave you | What you set |
+| --- | --- |
+| A single token value | `AMPECO_API_TOKEN` |
+| A token ID and a secret | `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET` |
+
+A newly provisioned tenant issues the token ID and secret pair; which shape a tenant issues is set by its **API token security** setting. **The secret is shown once, when the token is created** — a lost secret means regenerating the token. A pair is not a bearer token: the widget exchanges it for a short-lived one and renews that in the background. Set one shape or the other; setting both is a configuration error. See [The API credential](INTEGRATION_GUIDE.md#the-api-credential).
 
 ### Recommended environment variables
 

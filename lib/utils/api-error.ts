@@ -59,6 +59,32 @@ export class ImpersonationRequiredError extends ApiRequestError {
 }
 
 /**
+ * What a page shows when AMPECO refuses the widget's own API credentials
+ *
+ * It names no setting, because the credentials live in the widget's own
+ * deployment rather than in the back office: whoever deployed the widget is the
+ * only one who can replace them.
+ */
+export const CREDENTIALS_REJECTED_MESSAGE =
+  "The widget's API credentials were not accepted by AMPECO. Ask your administrator to check them.";
+
+/**
+ * AMPECO did not accept the API token, or the client ID and secret
+ *
+ * The widget's own credentials are wrong, expired or revoked, which is a
+ * problem with the deployment rather than with the admin's widget token. It
+ * carries 500 so the `/api` proxy answers with that status, away from the 401
+ * that says the admin's widget token has expired and reloading the page would
+ * fix it.
+ */
+export class ApiCredentialsRejectedError extends ApiRequestError {
+  constructor() {
+    super(CREDENTIALS_REJECTED_MESSAGE, 500);
+    this.name = "ApiCredentialsRejectedError";
+  }
+}
+
+/**
  * AMPECO could not be reached, or did not answer
  *
  * The request never produced a status, so this is not a failure of the widget

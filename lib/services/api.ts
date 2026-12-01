@@ -5,8 +5,9 @@
  * with automatic JWT impersonation support.
  */
 
-import { getAmpecoConfig } from "@/lib/config/ampeco";
+import { getAmpecoConfig, type AmpecoCredentials } from "@/lib/config/ampeco";
 import { getJwtContext } from "@/lib/auth/get-jwt-context";
+import { getApiBearerToken } from "@/lib/services/ampeco-token";
 import {
   ApiRequestError,
   ApiUnreachableError,
@@ -51,31 +52,38 @@ export interface ApiRequestOptions {
  * Generic API Client
  */
 export class ApiService {
-  private apiToken: string;
+  private credentials: AmpecoCredentials;
   private apiBase: string;
   private tenantUrl: string;
+  private tokenEndpoint: string;
   private requireImpersonation: boolean;
 
   constructor() {
     const config = getAmpecoConfig();
-    this.apiToken = config.apiToken;
+    this.credentials = config.credentials;
     this.apiBase = config.urls.apiBase;
     this.tenantUrl = config.urls.tenant;
+    this.tokenEndpoint = config.urls.tokenEndpoint;
     this.requireImpersonation = config.requireImpersonation;
   }
 
   /**
    * Builds authorization header with JWT impersonation
+   *
+   * `apiToken` is the bearer token the Public API accepts: the legacy token
+   * this deployment configured, or the one obtained by exchanging its client ID
+   * and secret. The header keeps the same shape either way.
+   * @param apiToken Bearer token for this deployment's API credential
    * @param jwtToken JWT token for impersonation (optional)
    * @returns Authorization header value
    */
-  private buildAuthHeader(jwtToken?: string | null): string {
+  private buildAuthHeader(apiToken: string, jwtToken?: string | null): string {
     if (jwtToken) {
       // Impersonation format: Bearer {api_token}:{jwt_token}
-      return `Bearer ${this.apiToken}:${jwtToken}`;
+      return `Bearer ${apiToken}:${jwtToken}`;
     }
     // Standard format: Bearer {api_token}
-    return `Bearer ${this.apiToken}`;
+    return `Bearer ${apiToken}`;
   }
 
   /**
@@ -138,8 +146,16 @@ export class ApiService {
     // Build URL
     const url = this.buildUrl(endpoint, params);
 
+    // The bearer token the Public API accepts. A legacy token is sent as it is;
+    // a client ID and secret are exchanged once and the bearer reused, so this
+    // does not call the token endpoint on every request.
+    const apiToken = await getApiBearerToken(
+      this.credentials,
+      this.tokenEndpoint
+    );
+
     // Build headers
-    const authHeader = this.buildAuthHeader(token);
+    const authHeader = this.buildAuthHeader(apiToken, token);
     const requestHeaders: HeadersInit = {
       "Content-Type": "application/json",
       Accept: "application/json",
@@ -158,19 +174,28 @@ export class ApiService {
       console.log("  JWT Token Present:", token ? "yes" : "no");
       console.log(
         "  Auth Header Format:",
-        authHeader.startsWith(`Bearer ${this.apiToken}:`)
+        token
           ? "impersonation (api_token:jwt_token)"
           : "standard (api_token only)"
       );
+      console.log(
+        "  API Credential:",
+        this.credentials.kind === "legacy"
+          ? // Log first/last few chars of the token for debugging (mask middle)
+            this.credentials.apiToken.substring(0, 8) +
+              "..." +
+              this.credentials.apiToken.substring(
+                this.credentials.apiToken.length - 4
+              )
+          : // A bearer token obtained by exchanging a client ID and secret is
+            // never printed, masked or not: it is a live credential for the
+            // whole tenant, and the development log is the easiest place to
+            // leak one from.
+            `client ID ${this.credentials.clientId}, exchanged bearer token`
+      );
       if (token) {
-        // Log first/last few chars of tokens for debugging (mask middle)
-        const apiTokenPreview =
-          this.apiToken.substring(0, 8) +
-          "..." +
-          this.apiToken.substring(this.apiToken.length - 4);
         const jwtTokenPreview =
           token.substring(0, 20) + "..." + token.substring(token.length - 10);
-        console.log("  API Token Preview:", apiTokenPreview);
         console.log("  JWT Token Preview:", jwtTokenPreview);
       } else {
         console.log("  ⚠️  WARNING: No JWT token found!");

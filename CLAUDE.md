@@ -40,7 +40,7 @@ This is a **Next.js 16 template** for building custom widgets that embed in AMPE
 6. **Own API calls**: Client hooks send the token to `/api/*` in the `Authorization: Bearer {jwt}` header
 7. **API Impersonation**: Calls to AMPECO always use the format `Bearer {api_token}:{jwt_token}`. AMPECO accepts it whether or not the widget has **Enable admin user impersonation** on:
    - **On**: AMPECO acts as the admin viewing the widget, so data is filtered by that admin's permissions
-   - **Off**: AMPECO acts as the admin who owns `AMPECO_API_TOKEN`. Every admin who can see the widget then reads and changes data with that admin's permissions
+   - **Off**: AMPECO acts as the admin who owns the API token. Every admin who can see the widget then reads and changes data with that admin's permissions
 8. **REQUIRE_IMPERSONATION**: With `REQUIRE_IMPERSONATION=true` the API client does not call AMPECO when the token's `impersonate` claim is false. `/api/*` answers 403 with `{ "error": "Turn on \"Enable admin user impersonation\" in this widget's settings." }` and the page shows that message. Without the setting the call is made as before, and the server logs a warning at startup
 
 ### JWT Payload Structure
@@ -145,10 +145,14 @@ const response = await fetch(url, {
 
 ```bash
 AMPECO_BASE_DOMAIN=demo.charge.ampeco.tech  # Without https://
-AMPECO_API_TOKEN=sk_live_xxxxx               # From Settings > API Tokens
+AMPECO_API_TOKEN=xxxxx                       # A legacy token from Settings > API tokens
+AMPECO_CLIENT_ID=42                          # Instead of AMPECO_API_TOKEN, when the
+AMPECO_CLIENT_SECRET=xxxxx                   # tenant issued an ID and a secret
 WIDGET_ORIGIN=https://widgets.example.com    # Origin of the "URL to embed" (http://localhost:3000 locally)
 REQUIRE_IMPERSONATION=true                   # Refuse API calls when impersonation is off
 ```
+
+A deployment sets **one** credential shape. `AMPECO_API_TOKEN` is a legacy token and is itself the bearer. `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET` are not: `lib/services/ampeco-token.ts` exchanges them at `POST https://{tenant}/public-api/oauth/token` for a bearer valid one hour, kept in server memory, reused and renewed before expiry. Setting both shapes, or half the pair, is a configuration error. Credentials AMPECO refuses give HTTP 500 and `CREDENTIALS_REJECTED_MESSAGE`; an unreachable token endpoint gives 502.
 
 `WIDGET_ORIGIN` is optional for backward compatibility: without it the pre-0.6.0 audience check is used and a warning is logged at startup. Always set it in new deployments.
 
@@ -173,7 +177,7 @@ https://{AMPECO_BASE_DOMAIN}/public-api/resources/{resource}/{version}
 
 ### Authorization Header
 
-`Bearer {api_token}:{jwt_token}` on every call. `AMPECO_API_TOKEN` says which operator the call belongs to, and the widget token says which admin it acts for — but only when that widget has **Enable admin user impersonation** on. With it off, AMPECO acts as the admin who owns the API token instead, which is what `REQUIRE_IMPERSONATION=true` refuses.
+`Bearer {api_token}:{jwt_token}` on every call. `{api_token}` is this deployment's credential — the legacy token, or the bearer its client ID and secret were exchanged for — and says which operator the call belongs to; the widget token says which admin it acts for — but only when that widget has **Enable admin user impersonation** on. With it off, AMPECO acts as the admin who owns the API token instead, which is what `REQUIRE_IMPERSONATION=true` refuses.
 
 ### Data Fetching
 

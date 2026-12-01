@@ -8,6 +8,7 @@ import { NextRequest } from "next/server";
 import { GET, POST, PATCH, PUT, DELETE } from "@/app/api/[...path]/route";
 import { getApiService } from "@/lib/services/api";
 import {
+  ApiCredentialsRejectedError,
   ApiRequestError,
   ApiUnreachableError,
   ImpersonationRequiredError,
@@ -150,6 +151,23 @@ describe("/api proxy error statuses", () => {
     await expect(response.json()).resolves.toEqual({
       error:
         'Turn on "Enable admin user impersonation" in this widget\'s settings.',
+    });
+  });
+
+  it("should answer 500 when AMPECO did not accept the widget's credentials", async () => {
+    request.mockRejectedValue(new ApiCredentialsRejectedError());
+
+    const response = await GET(
+      new NextRequest("https://widgets.example.com/api/charge-points/v2.0"),
+      { params: params() }
+    );
+
+    // Not 401: that would read as the admin's widget token having expired,
+    // which reloading the page fixes. These credentials are the deployment's.
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      error:
+        "The widget's API credentials were not accepted by AMPECO. Ask your administrator to check them.",
     });
   });
 
