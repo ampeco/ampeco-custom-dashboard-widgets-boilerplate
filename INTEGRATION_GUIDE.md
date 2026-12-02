@@ -143,10 +143,15 @@ The token is valid for 12 hours. AMPECO does not issue a new one while the page 
 
 ### CORS Configuration
 
-Ensure your widget allows requests from AMPECO domains:
+`next.config.ts` lists in `frame-ancestors` the pages allowed to embed the widget:
 
 - `https://*.charge.ampeco.tech`
 - `https://*.ampeco.tech`
+- the tenant this deployment serves, built from `AMPECO_BASE_DOMAIN` and `TENANT_URL_SCHEME`
+
+A tenant on its own domain therefore needs nothing added by hand: with `AMPECO_BASE_DOMAIN=charge.example-energy.com`, `https://charge.example-energy.com` is allowed to embed the widget. The two wildcards stay in the list because one tenant can be reached on more than one host, and the widget is embedded from whichever host the admin is using.
+
+The same response carries `X-Frame-Options: SAMEORIGIN`, which on its own forbids every cross-origin frame. A browser that supports `frame-ancestors` ignores `X-Frame-Options`, so the list above is what decides; the header is there for browsers that do not.
 
 ## Project Structure
 
