@@ -8,6 +8,7 @@
  */
 
 import type { NextConfig } from "next";
+import { getAmpecoTenantOrigin } from "@/lib/config/ampeco";
 
 type Directives = Record<string, string[]>;
 
@@ -122,6 +123,31 @@ describe("Security headers", () => {
         "https://*.ampeco.tech",
       ]);
     });
+  });
+
+  describe("the tenant origin", () => {
+    // The same origin decides two things: which page may embed the widget
+    // (here) and which window the widget accepts the token from
+    // (getAmpecoTenantOrigin, used by app/layout.tsx). If the two ever
+    // disagreed, the back office would be allowed to frame a widget that then
+    // refuses its token, or the other way round
+    it.each([
+      ["charge.example-energy.com", undefined],
+      ["demo.charge.ampeco.tech", undefined],
+      ["demo.local.example", "http"],
+      ["https://charge.example-energy.com", undefined],
+    ])(
+      "matches the origin the widget accepts the token from (%s)",
+      async (domain, scheme) => {
+        const directives = await loadCspDirectives({
+          AMPECO_BASE_DOMAIN: domain,
+          TENANT_URL_SCHEME: scheme,
+        });
+        const sources = directives["frame-ancestors"];
+
+        expect(sources[sources.length - 1]).toBe(getAmpecoTenantOrigin());
+      }
+    );
   });
 
   describe("connect-src", () => {
