@@ -5,6 +5,10 @@ import type { NextConfig } from "next";
 // below cover a tenant hosted on AMPECO's own domains over https and nothing
 // else, so a tenant on its own domain, and a tenant on a local development
 // stack served over http, are named here explicitly.
+//
+// `next build` writes these headers into the build output, so the tenant named
+// here is the one AMPECO_BASE_DOMAIN held when the widget was built, not when
+// the server started. Everything else in the widget reads it on each request.
 const tenantScheme =
   process.env.TENANT_URL_SCHEME?.trim().toLowerCase() === "http"
     ? "http"
@@ -31,9 +35,10 @@ const nextConfig: NextConfig = {
             value: "max-age=63072000; includeSubDomains; preload",
           },
           {
-            // Only for browsers that do not support frame-ancestors: a browser
-            // that does ignores this header entirely, and AMPECO embeds the
-            // widget cross-origin, which this value on its own forbids
+            // A browser that supports frame-ancestors ignores this header,
+            // so the policy below is what decides. One that does not obeys
+            // SAMEORIGIN, which forbids every cross-origin frame, the back
+            // office included, and cannot show the widget at all
             key: "X-Frame-Options",
             value: "SAMEORIGIN",
           },

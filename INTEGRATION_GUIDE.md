@@ -149,9 +149,11 @@ The token is valid for 12 hours. AMPECO does not issue a new one while the page 
 - `https://*.ampeco.tech`
 - the tenant this deployment serves, built from `AMPECO_BASE_DOMAIN` and `TENANT_URL_SCHEME`
 
-A tenant on its own domain therefore needs nothing added by hand: with `AMPECO_BASE_DOMAIN=charge.example-energy.com`, `https://charge.example-energy.com` is allowed to embed the widget. The two wildcards stay in the list because one tenant can be reached on more than one host, and the widget is embedded from whichever host the admin is using.
+A tenant on its own domain therefore needs nothing added by hand: with `AMPECO_BASE_DOMAIN=charge.example-energy.com`, `https://charge.example-energy.com` is allowed to embed the widget. The two wildcards stay for the tenants hosted on AMPECO's own domains.
 
-The same response carries `X-Frame-Options: SAMEORIGIN`, which on its own forbids every cross-origin frame. A browser that supports `frame-ancestors` ignores `X-Frame-Options`, so the list above is what decides; the header is there for browsers that do not.
+**The list is fixed when the widget is built, not when the server starts.** `next build` writes the finished header into the build output, while every other use of `AMPECO_BASE_DOMAIN` is read on each request. Set it before building, and build again after changing it. On a host that supplies environment variables only when the server starts, the build sees no domain, the tenant is missing from the list, and the widget is blank in the back office while the configuration looks right.
+
+The same response carries `X-Frame-Options: SAMEORIGIN`. A browser that supports `frame-ancestors` ignores that header, so the list above is what decides. A browser that does not support `frame-ancestors` obeys `SAMEORIGIN`, which forbids every cross-origin frame, the back office included, so such a browser cannot show the widget at all.
 
 ## Project Structure
 
