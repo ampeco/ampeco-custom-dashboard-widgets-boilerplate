@@ -184,7 +184,7 @@ https://{AMPECO_BASE_DOMAIN}/public-api/resources/{resource}/{version}
 - **Client Components** (default): Use TanStack Query hooks (`useGet`, `usePost`, `usePatch`, `usePut`, `useDelete`) from `lib/hooks`. They work with both delivery channels
 - **Server Components**: `getApiService()` from `lib/services/api.ts` has the JWT during page render only with query parameter delivery. With postMessage the page is requested without a token, so do not fetch impersonated data while rendering a page
 - **Pages**: A page that only renders Client Components needs no `getJwtContext()` gate: `WidgetTokenProvider` in `app/layout.tsx` renders page content only once the widget has a token. A Server Component that renders data itself MUST check `getJwtContext()` first, because pages are served without a token. `getApiService()` throws without a validated JWT
-- **`getJwtContext()`**: returns a context in an `/api` route handler with either delivery channel, and in a Server Component only with query parameter delivery
+- **`getJwtContext()`**: returns a context in an `/api` route handler with either delivery channel — the middleware answers 401 before a handler without a validated token runs, except on `/api/health`, which it skips — and in a Server Component only with query parameter delivery
 - **No Server Actions**: All form submissions use TanStack Query mutations
 
 ### Pagination and Filters

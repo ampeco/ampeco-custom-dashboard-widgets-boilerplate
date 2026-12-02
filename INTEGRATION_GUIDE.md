@@ -141,7 +141,7 @@ This is implemented in `lib/providers/widget-token-provider.tsx` (browser) and `
 
 Because a page can be requested by anyone without a token, a Server Component must not render data unless `getJwtContext()` returns a context. `getApiService()` enforces this itself: it throws when the request has no validated JWT. Data from any other source needs your own check.
 
-`getJwtContext()` returns a context in an `/api` route handler with either delivery channel, because the hooks send the token in the `Authorization` header. In a Server Component it returns one only with query parameter delivery: with postMessage the page itself is requested without a token, and it returns `null`.
+`getJwtContext()` returns a context in an `/api` route handler with either delivery channel. The middleware is what guarantees it: a request to `/api/*` without a validated token is answered 401 before the handler runs, so a handler that runs always has claims on its request. `/api/health` is the exception, because the middleware skips it. In a Server Component it returns a context only with query parameter delivery: with postMessage the page itself is requested without a token, and it returns `null`.
 
 The token is valid for 12 hours. AMPECO does not issue a new one while the page stays open, so a widget left open longer stops loading data until the admin reloads the page.
 
@@ -242,7 +242,7 @@ ampeco-custom-dashboard-widgets-boilerplate/
    - Create a custom widget on your tenant with **URL to embed** `http://localhost:3000/dashboard` (or any route like `/listings`, `/form`, etc.)
    - Open the dashboard in AMPECO that shows the widget. AMPECO issues a JWT whose audience is `http://localhost:3000` and delivers it to the widget
    - `localhost` is not exempt from the audience check: a token copied from a widget with a different URL is rejected when `WIDGET_ORIGIN` is set
-   - The back office is served over `https` and the widget over `http://localhost:3000`. Some browsers refuse to show an `http` page inside an `https` one as mixed content. If the widget stays blank, look in the browser console for a mixed content error before looking anywhere else
+   - The back office is served over `https` and the widget over `http://localhost:3000`. That is not mixed content: browsers count `http://localhost` as a secure origin, so there is no mixed content error to look for. What does stop it is that a hosted tenant's back office is a public site, and Chrome 158 does not let a public site load a page from your own machine — the frame stays blank, the request never reaches the widget's server, and the console says nothing. Give the widget an address the back office can reach instead of hunting the console
 
 ### Adding New Features
 
@@ -796,11 +796,11 @@ export function ChargePointDetails({ id }: { id: string }) {
 
 `useGet` keeps data fresh for 30 seconds; after that the next render fetches again. The hook sets this itself, so it is what you get from every call that does not override it.
 
-The query client's own defaults (in `query-provider.tsx`) apply only to queries written without the template's hooks:
+The query client (in `query-provider.tsx`) sets three defaults. `useGet` overrides the first and inherits the other two:
 
-- **staleTime**: 60 seconds (data considered fresh)
-- **refetchOnWindowFocus**: false (prevents refetch on tab focus)
-- **retry**: 1 (retry failed requests once)
+- **staleTime**: 60 seconds — overridden by the hook's 30, so it reaches only queries written without the template's hooks
+- **refetchOnWindowFocus**: false (prevents refetch on tab focus) — inherited by `useGet`
+- **retry**: 1 (retry failed requests once) — inherited by `useGet`, and set again for the mutation hooks
 
 You can override these per query:
 
@@ -1432,7 +1432,7 @@ export function Dashboard() {
 4. Verify widget URL is accessible from AMPECO backend
 5. Check that "Admin user impersonation" is enabled in AMPECO
 6. Verify `frame-ancestors` includes AMPECO tenant URL
-7. In local development, check the console for a mixed content error: the back office is on `https` and the widget on `http://localhost:3000`, and some browsers refuse to show the one inside the other
+7. In local development against a hosted tenant, do not look for a mixed content error: `http://localhost` counts as a secure origin, so there is none. Chrome 158 does not let a public site load a page from your own machine, so the frame stays blank and the request never reaches the widget's server. Serve the widget from an address the back office can reach
 
 ### JWT Verification Fails
 

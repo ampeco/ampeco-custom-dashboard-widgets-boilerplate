@@ -4,7 +4,7 @@ Production-ready Next.js template for building custom widgets that embed in AMPE
 
 ## 🚀 Quick Deploy
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/ampeco/ampeco-custom-dashboard-widgets-boilerplate&env=AMPECO_BASE_DOMAIN,AMPECO_API_TOKEN&envDescription=Required%20environment%20variables%20for%20AMPECO%20integration&envLink=https://github.com/ampeco/ampeco-custom-dashboard-widgets-boilerplate%23required-environment-variables&project-name=my-ampeco-widget&repository-name=my-ampeco-widget&demo-title=AMPECO%20Custom%20Widget%20Template&demo-description=Production-ready%20template%20for%20building%20custom%20widgets%20with%20JWT%20auth%20and%20API%20integration&demo-url=https://ampeco-partner-fleet-dashboard-4smv7.ondigitalocean.app)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/ampeco/ampeco-custom-dashboard-widgets-boilerplate&env=AMPECO_BASE_DOMAIN,AMPECO_API_TOKEN&envDescription=Required%20environment%20variables%20for%20AMPECO%20integration&envLink=https://github.com/ampeco/ampeco-custom-dashboard-widgets-boilerplate%23required-environment-variables&project-name=my-ampeco-widget&repository-name=my-ampeco-widget)
 
 The button asks for `AMPECO_BASE_DOMAIN` and `AMPECO_API_TOKEN`. It cannot ask for `WIDGET_ORIGIN`, because the deployment's address does not exist until the first deploy has finished. Once it has:
 
@@ -12,7 +12,7 @@ The button asks for `AMPECO_BASE_DOMAIN` and `AMPECO_API_TOKEN`. It cannot ask f
 2. Add it as `WIDGET_ORIGIN` in Vercel → Project → Settings → Environment Variables.
 3. Deploy again, so the widget is built with it. See [Recommended environment variables](#recommended-environment-variables).
 
-If your tenant issued its API token as a token ID and a secret, set `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET` the same way instead of `AMPECO_API_TOKEN`.
+If your tenant issued its API token as a token ID and a secret, add `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET` the same way and remove `AMPECO_API_TOKEN`, which the button asks for. A deployment sets one shape or the other; with both set the widget reports a configuration error instead of calling AMPECO.
 
 ### Option 1: Generate with Vercel
 
@@ -34,9 +34,7 @@ To customize the deploy button for your repository:
 
    - `project-name` - Name shown in Vercel dashboard
    - `repository-name` - GitHub repository name
-   - `demo-title` - Title for the demo preview
-   - `demo-description` - Description for the demo preview
-   - `demo-url` - URL to your deployed demo (optional)
+   - `demo-title`, `demo-description`, `demo-url` - add these to show a preview of your own deployment. The button carries none of them: the demo it used to name no longer resolves
 
 4. **Environment variables** are pre-configured in the button:
 

@@ -1,7 +1,7 @@
 /**
  * Widget Layout Component
  *
- * Minimal layout for single widget card (1/3 or 2/3 width)
+ * Minimal layout for single widget card (1/3 width)
  */
 
 import { ReactNode } from "react";

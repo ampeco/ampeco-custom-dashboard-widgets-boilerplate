@@ -23,10 +23,12 @@ export interface JwtContext {
  * Gets JWT context from request headers
  *
  * In an `/api` route handler it returns a context with either token delivery
- * channel, because the hooks in `lib/hooks` send the token in the
- * `Authorization` header. In a Server Component it returns one only with query
- * parameter delivery: with postMessage the page itself is requested without a
- * token, so there are no claims on the request and this returns null.
+ * channel. The middleware is what guarantees it: `/api/*` without a validated
+ * token is answered 401 before the handler runs, so a handler that runs always
+ * has claims on its request. `/api/health` is the exception, because the
+ * middleware skips it. In a Server Component it returns a context only with
+ * query parameter delivery: with postMessage the page itself is requested
+ * without a token, so there are no claims on the request and this returns null.
  * @returns JWT context, or null when the request carried no validated token
  */
 export async function getJwtContext(): Promise<JwtContext | null> {
