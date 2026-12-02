@@ -32,9 +32,10 @@ const chargePointSchema = z.object({
 
 type ChargePointFormData = z.infer<typeof chargePointSchema>;
 
-// Status options. These are the values `charge-points/v2.0` accepts: it
+// Status options. These are the values `charge-points/v2.0` documents: it
 // states a charge point that is fully operative as `enabled`, where v1.0 said
-// `active`. Sending `active` here is refused.
+// `active`. A charge point stored as `active` is read back as `enabled`, so an
+// option offering `active` would never match what this form loads.
 const statusOptions: SelectOption<string>[] = [
   { label: "Select a status", value: "" },
   { label: "Enabled", value: "enabled" },

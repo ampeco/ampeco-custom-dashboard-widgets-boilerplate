@@ -95,7 +95,7 @@ export function useGet<T = unknown>(
  *     }
  *   }
  * );
- * createMutation.mutate({ name: "New Charge Point", status: "offline" });
+ * createMutation.mutate({ name: "New Charge Point", status: "enabled" });
  * ```
  */
 export function usePost<TData = unknown, TVariables = unknown>(
@@ -132,7 +132,7 @@ export function usePost<TData = unknown, TVariables = unknown>(
  *     }
  *   }
  * );
- * updateMutation.mutate({ id: "123", data: { status: "online" } });
+ * updateMutation.mutate({ id: "123", data: { status: "disabled" } });
  * ```
  */
 export function usePatch<TData = unknown, TVariables = unknown>(

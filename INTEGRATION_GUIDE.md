@@ -378,8 +378,10 @@ Before deploying, test your widget locally:
      }
      ```
 
-   - There is no `total`. If one appears, the call was paged with `page`
-     instead of `cursor`, and the answer carries a `Sunset` header
+   - There is no `total`. If one appears, the call did not send `cursor` at
+     all: the API falls back to page pagination, which counts the matching
+     records. It only adds a `Sunset` header when the call sent `page`, so a
+     `total` with no header means the `cursor` parameter was forgotten
 
 ### Testing Error Scenarios
 
@@ -613,10 +615,13 @@ useGet("/api/sessions/v1.0", {
 });
 ```
 
-| Resource             | Statuses                                                        |
-| -------------------- | --------------------------------------------------------------- |
-| `sessions/v1.0`      | `unknown`, `pending`, `active`, `finished`, `failed`, `expired` |
-| `charge-points/v2.0` | `enabled`, `disabled`, `out of order`, `demo`                   |
+The status values each resource uses. Only the sessions one can be filtered
+on:
+
+| Resource             | Status values                                                   | Filterable |
+| -------------------- | --------------------------------------------------------------- | ---------- |
+| `sessions/v1.0`      | `unknown`, `pending`, `active`, `finished`, `failed`, `expired` | yes        |
+| `charge-points/v2.0` | `enabled`, `disabled`, `out of order`, `demo`                   | no         |
 
 `charge-points/v2.0` has **no filter for the status**, so a count per status
 has to be worked out from the charge points a page holds. Say so in the UI when
@@ -731,7 +736,7 @@ export function ChargePointForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await createMutation.mutateAsync({ name, status: "offline" });
+      await createMutation.mutateAsync({ name, status: "enabled" });
       setName("");
       // Query will automatically refetch after mutation
     } catch (error) {
@@ -1052,7 +1057,7 @@ export function CreateChargePointForm() {
     try {
       await createMutation.mutateAsync({
         name: data.get("name") as string,
-        status: "offline",
+        status: "enabled",
       });
       // Query automatically refetches charge points list
     } catch (error) {

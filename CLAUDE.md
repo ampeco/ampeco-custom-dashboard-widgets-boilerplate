@@ -268,8 +268,8 @@ const { data } = useGet("/api/sessions/v1.0", { "filter[status]": "active" });
 ### ❌ Charge Point v1.0 Status Values
 
 ```typescript
-// ❌ Bad: `active` is a v1.0 value. v2.0 refuses it, and counting by it
-// matches nothing
+// ❌ Bad: `active` is a v1.0 value. v2.0 never reports it, so counting or
+// matching by it finds nothing
 updateMutation.mutate({ id, data: { status: "active" } });
 
 // ✅ Good: v2.0 states a fully operative charge point as `enabled`

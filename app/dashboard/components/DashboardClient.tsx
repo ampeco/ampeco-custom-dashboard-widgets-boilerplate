@@ -70,6 +70,10 @@ export function DashboardClient() {
   // one status at a time. The note under the cards says so when more follow.
   const moreChargePoints = hasNextPage(chargePointsResponse);
 
+  // The denominator is a count of a cursor page, so it carries the same `+` as
+  // any other: `100+` while a next page follows.
+  const chargePointsSeen = formatPageCount(chargePointsResponse);
+
   // Calculate KPIs for charge points by status. `charge-points/v2.0` states a
   // charge point that is fully operative as `enabled`; `active` is a v1.0
   // value and matches nothing here.
@@ -181,7 +185,7 @@ export function DashboardClient() {
         <div className="flex items-baseline">
           <span className="text-3xl font-bold">{enabledChargePoints}</span>
           <span className="ml-2 text-sm text-gray-500">
-            of {chargePoints.length}
+            of {chargePointsSeen}
           </span>
         </div>
       </Card>
@@ -195,7 +199,7 @@ export function DashboardClient() {
         <div className="flex items-baseline">
           <span className="text-3xl font-bold">{disabledChargePoints}</span>
           <span className="ml-2 text-sm text-gray-500">
-            of {chargePoints.length}
+            of {chargePointsSeen}
           </span>
         </div>
       </Card>
@@ -205,7 +209,7 @@ export function DashboardClient() {
         <div className="flex items-baseline">
           <span className="text-3xl font-bold">{outOfOrderChargePoints}</span>
           <span className="ml-2 text-sm text-gray-500">
-            of {chargePoints.length}
+            of {chargePointsSeen}
           </span>
         </div>
       </Card>
@@ -219,7 +223,7 @@ export function DashboardClient() {
         <div className="flex items-baseline">
           <span className="text-3xl font-bold">{demoChargePoints}</span>
           <span className="ml-2 text-sm text-gray-500">
-            of {chargePoints.length}
+            of {chargePointsSeen}
           </span>
         </div>
       </Card>
