@@ -46,6 +46,16 @@ An existing deployment needs no change to keep working after this update. Adding
   - `connect-src` is unchanged. Browser code calls the widget's own `/api` routes and nothing else: the tenant is called from the widget's server
   - The integration guide's "CORS configuration" section says what the list holds, and that a tenant on its own domain needs nothing added by hand
 
+- **The documentation describes what the product actually does.** The README and the integration guide carried instructions that do not work against the back office
+  - **The Deploy with Vercel button** pointed at `github.com/YOUR_USERNAME/ampeco-custom-widget-template`, which does not exist. It points at this repository and asks for `AMPECO_BASE_DOMAIN` and `AMPECO_API_TOKEN`. It cannot ask for `WIDGET_ORIGIN`, because a deployment has no address until its first deploy has finished: the steps say to add it afterwards and deploy again. The instructions for pointing the button at a fork stay, with the repository's real name
+  - **Widget width.** The guide offered a 2/3 width in four places. The back office offers **Full width** and **1/3**. The 12-column grid widths used inside a widget page, 8/12 among them, are not back office widths and are unchanged
+  - **The example "URL to embed" values** carried `?token={jwt}` and `&id={resourceId}`. The back office adds the token itself and fills in no placeholders, so an example is now the page address alone
+  - **The dashboard pattern** said to fetch data in Server Components. With postMessage delivery, the recommended channel, a Server Component is rendered without a token, so the pattern fetches in Client Components
+  - **Back office settings the guide left out**: with any sandbox option selected, postMessage delivery needs **Allows the iframe content to be treated as being from the same origin** and the widget's form refuses to save without it; a widget created on AMPECO 3.285.0 or later starts on **postMessage**, while an older one keeps **Query parameter** until someone changes it; and in local development an `https` back office showing an `http://localhost:3000` widget can be blocked as mixed content, which the troubleshooting section now says to look for
+  - **Where `getJwtContext()` returns a context**: in an `/api` route handler with either delivery channel, and in a Server Component only with query parameter delivery
+  - **How long data stays fresh**: `useGet` keeps it for 30 seconds. The query client's 60-second default applies only to queries written without the template's hooks
+  - **The deployment region**: the README says `vercel.json` pins the deployment to `iad1`, Vercel's US East region, and how to change it — `fra1` for a tenant hosted in the EU. The pin stays
+
 ### Changed
 
 - `getAmpecoConfig()` returns `requireImpersonation`, and `getRequireImpersonation()` reads the setting. A value other than `true` or `false` is rejected rather than ignored
@@ -54,6 +64,7 @@ An existing deployment needs no change to keep working after this update. Adding
 - `getAmpecoConfig()` returns `credentials` in place of `apiToken`: `{ kind: "legacy", apiToken }` or `{ kind: "clientCredentials", clientId, clientSecret }`. A fork that read `config.apiToken` reads `config.credentials` instead. `getAmpecoApiToken()` is unchanged, and `getAmpecoCredentials()` reads the configured shape
 - `getAmpecoConfig().urls` gains `tokenEndpoint`, the tenant's OAuth token endpoint
 - The development log prints a masked preview of a legacy token as before. For a client ID and secret it prints the client ID and says a bearer token was exchanged, and never the bearer itself
+- Removed `lib/middleware/security.ts`. Nothing used its `RATE_LIMIT_CONFIG`, `isAllowedAmpecoDomain`, `sanitizeInput` or `validateOrigin`, and `isAllowedAmpecoDomain` would have rejected a tenant on its own domain had anything called it. `CLAUDE.md` no longer lists rate limiting among the template's security features, because the template does not do it
 
 ## 0.6.0 (security fix)
 
