@@ -23,12 +23,14 @@ Follow these 5 steps in order:
 Ask the user these questions using `AskUserQuestion`:
 
 **Question 1**: What type of widget do you want to create?
+
 - **Dashboard** - Full page with KPI cards and charts (uses DashboardLayout)
 - **Listing** - Paginated data table with search/filter (uses DashboardLayout + SmartTable)
 - **Form** - Create or edit resources with validation (uses DashboardLayout + react-hook-form)
 - **Widget** - Compact single metric widget for 1/3 or 2/3 width display (uses WidgetLayout)
 
 **Question 2**: What data should this widget display?
+
 - Sessions (charging sessions, consumption stats)
 - Charge Points (infrastructure, status monitoring)
 - Users (customer management)
@@ -36,6 +38,7 @@ Ask the user these questions using `AskUserQuestion`:
 - Other (let user specify)
 
 **Question 3**: What should the route be named?
+
 - Suggest a kebab-case name based on their data choice (e.g., `active-sessions`, `charge-point-status`)
 
 ### Step 2: API Endpoint Selection
@@ -46,29 +49,32 @@ Use the `ampeco-public-api` skill to find the right endpoint:
 2. Read `.claude/skills/ampeco-public-api/reference/endpoints-index.md` for full endpoint list
 3. Present relevant endpoints to the user and confirm their choice
 4. Note the endpoint path and version (e.g., `sessions/v1.0`, `charge-points/v2.0`)
+5. Every listing is paged with a `cursor` (empty for the first page, then the value from the answer's `links.next` / `links.prev`) and filtered with `filter[fieldName]` in camelCase. A cursor answer carries no `total`, so state a count with `formatPageCount()` from `lib/utils/cursor.ts`: `37`, or `100+` when a next page follows. `page` is deprecated with a sunset date of 1 June 2026
 
 **Common Endpoints:**
-| Data Type | Endpoint | Version |
-|-----------|----------|---------|
-| Sessions | `/api/sessions/v1.0` | v1.0 |
-| Charge Points | `/api/charge-points/v1.0` | v1.0, v2.0 |
-| Users | `/api/users/v1.0` | v1.0, v1.1 |
-| EVSEs | `/api/evses/v2.0` | v2.0, v2.1 |
-| Locations | `/api/locations/v1.0` | v1.0, v2.0 |
-| Transactions | `/api/transactions/v1.0` | v1.0 |
+
+| Data Type     | Endpoint                  | Version                                                               |
+| ------------- | ------------------------- | --------------------------------------------------------------------- |
+| Sessions      | `/api/sessions/v1.0`      | v1.0                                                                  |
+| Charge Points | `/api/charge-points/v2.0` | v2.0 (v1.0's listing, read, create, update and delete are deprecated) |
+| Users         | `/api/users/v1.0`         | v1.0, v1.1                                                            |
+| EVSEs         | `/api/evses/v2.0`         | v2.0, v2.1                                                            |
+| Locations     | `/api/locations/v1.0`     | v1.0, v2.0                                                            |
+| Transactions  | `/api/transactions/v1.0`  | v1.0                                                                  |
 
 ### Step 3: Generate Files
 
 Based on the widget type, create the following files:
 
-| Widget Type | Files to Create |
-|-------------|-----------------|
-| Dashboard | `app/{name}/page.tsx` + `app/{name}/components/{Name}Client.tsx` |
-| Listing | `app/{name}/page.tsx` + `app/{name}/components/{Name}Client.tsx` |
-| Form | `app/{name}/page.tsx` + `app/{name}/components/{Name}Form.tsx` |
-| Widget | `app/{name}/page.tsx` (single client component file) |
+| Widget Type | Files to Create                                                  |
+| ----------- | ---------------------------------------------------------------- |
+| Dashboard   | `app/{name}/page.tsx` + `app/{name}/components/{Name}Client.tsx` |
+| Listing     | `app/{name}/page.tsx` + `app/{name}/components/{Name}Client.tsx` |
+| Form        | `app/{name}/page.tsx` + `app/{name}/components/{Name}Form.tsx`   |
+| Widget      | `app/{name}/page.tsx` (single client component file)             |
 
 Use the templates below, customizing:
+
 - Route name (kebab-case for folders)
 - Component name (PascalCase)
 - API endpoint path
@@ -77,6 +83,7 @@ Use the templates below, customizing:
 ### Step 4: Verify Generated Code
 
 After generating files:
+
 1. Run `npm run dev` to verify no build errors
 2. Check that the new route loads when the widget is opened from AMPECO with **URL to embed** `http://localhost:3000/{route-name}` (opened directly in a browser tab it shows "JWT token is required", which is expected)
 3. Confirm imports resolve correctly
@@ -144,7 +151,11 @@ export default async function {Name}Page({
 
 import { useGet } from "@/lib/hooks";
 import { Card, Loader, Message } from "@ampeco/ampeco-ui";
-import { ApiResponse } from "@/lib/services/api";
+import {
+  FIRST_PAGE_CURSOR,
+  formatPageCount,
+  pageRecords,
+} from "@/lib/utils/cursor";
 
 export function {Name}Client() {
   const {
@@ -153,6 +164,7 @@ export function {Name}Client() {
     error,
   } = useGet("/api/{endpoint}", {
     per_page: 100,
+    cursor: FIRST_PAGE_CURSOR,
   });
 
   if (isLoading) {
@@ -174,17 +186,17 @@ export function {Name}Client() {
     );
   }
 
-  const data =
-    (response as ApiResponse<Record<string, unknown>[]>)?.data || [];
-  const total =
-    (response as ApiResponse<Record<string, unknown>[]>)?.meta?.total || 0;
+  const data = pageRecords(response);
+  // A cursor answer carries no total, so this is what the first page holds,
+  // stated as `100+` when a next page follows.
+  const count = formatPageCount(response);
 
   return (
     <div className="grid md:grid-cols-12 gap-4">
       {/* KPI Card - Full width */}
-      <Card header="Total Items" showFooter={false} className="md:col-span-12">
+      <Card header="Items" showFooter={false} className="md:col-span-12">
         <div className="flex items-baseline">
-          <span className="text-3xl font-bold">{total}</span>
+          <span className="text-3xl font-bold">{count}</span>
           <span className="ml-2 text-sm text-gray-500">items</span>
         </div>
       </Card>
@@ -243,11 +255,20 @@ export default async function {Name}Page({
 
 import { useState } from "react";
 import { useGet } from "@/lib/hooks";
-import { SmartTable, Pagination, Loader, Message } from "@ampeco/ampeco-ui";
-import { ApiResponse } from "@/lib/services/api";
+import { SmartTable, Loader, Message } from "@ampeco/ampeco-ui";
+import { CursorPagination } from "@/app/listings/components/CursorPagination";
+import {
+  FIRST_PAGE_CURSOR,
+  formatPageCount,
+  nextCursor,
+  pageRecords,
+  prevCursor,
+} from "@/lib/utils/cursor";
 
 export function {Name}Client() {
-  const [page, setPage] = useState(1);
+  // The cursor of the page being shown. Empty is the first page; every other
+  // value came out of an answer's own links, never built here.
+  const [cursor, setCursor] = useState(FIRST_PAGE_CURSOR);
   const perPage = 10;
 
   const {
@@ -255,14 +276,14 @@ export function {Name}Client() {
     isLoading,
     error,
   } = useGet("/api/{endpoint}", {
-    page,
     per_page: perPage,
+    cursor,
   });
 
-  const data =
-    (response as ApiResponse<Record<string, unknown>[]>)?.data || [];
-  const total =
-    (response as ApiResponse<Record<string, unknown>[]>)?.meta?.total || 0;
+  const data = pageRecords(response);
+  // There is no total, so this states what the page holds, with a `+` when a
+  // next page follows.
+  const count = formatPageCount(response);
 
   // Define table columns
   const columns = [
@@ -291,9 +312,7 @@ export function {Name}Client() {
         </div>
       ) : (
         <>
-          <p>
-            Showing {data.length} item(s) of {total}
-          </p>
+          <p>Showing {count} item(s)</p>
 
           {data.length === 0 ? (
             <div className="py-8 text-center text-lg">No items found</div>
@@ -301,16 +320,11 @@ export function {Name}Client() {
             <SmartTable data={data} columns={columns} />
           )}
 
-          {total > perPage && (
-            <div className="p-4 flex items-center justify-center">
-              <Pagination
-                page={page}
-                totalItems={total}
-                pageSize={perPage}
-                onChange={(newPage) => setPage(newPage)}
-              />
-            </div>
-          )}
+          <CursorPagination
+            prevCursor={prevCursor(response)}
+            nextCursor={nextCursor(response)}
+            onNavigate={setCursor}
+          />
         </>
       )}
     </div>
@@ -533,7 +547,7 @@ import { WidgetLayout } from "@/components/layout/WidgetLayout";
 import { Card, Loader, Message } from "@ampeco/ampeco-ui";
 import { autoAdjustHeight } from "@/lib/utils/iframe-communication";
 import { getAmpecoBaseDomain } from "@/lib/config/ampeco";
-import { ApiResponse } from "@/lib/services/api";
+import { FIRST_PAGE_CURSOR, formatPageCount } from "@/lib/utils/cursor";
 
 export default function {Name}Page() {
   const {
@@ -542,14 +556,15 @@ export default function {Name}Page() {
     error,
   } = useGet(
     "/api/{endpoint}",
-    { per_page: 100 },
+    { per_page: 100, cursor: FIRST_PAGE_CURSOR },
     {
       refetchInterval: 30 * 1000, // Auto-refresh every 30 seconds
     }
   );
 
-  const total =
-    (response as ApiResponse<Record<string, unknown>[]>)?.meta?.total || 0;
+  // A cursor answer has no total: this is what the first page holds, stated as
+  // `100+` when a next page follows.
+  const count = formatPageCount(response);
 
   useEffect(() => {
     const baseDomain = getAmpecoBaseDomain();
@@ -573,7 +588,7 @@ export default function {Name}Page() {
         />
       ) : (
         <Card header="{Display Name}" showHeader showFooter={false}>
-          <div className="text-4xl font-bold">{total}</div>
+          <div className="text-4xl font-bold">{count}</div>
         </Card>
       )}
     </WidgetLayout>
@@ -588,7 +603,7 @@ export default function {Name}Page() {
 From `@ampeco/ampeco-ui`:
 
 - **Layout**: `Card`
-- **Data Display**: `SmartTable`, `Pagination`, `Loader`, `Message`
+- **Data Display**: `SmartTable`, `Loader`, `Message`, and `CursorPagination` from `app/listings/components/` (the library's `Pagination` needs a total, which a cursor answer does not have)
 - **Forms**: `Input`, `Select`, `Checkbox`, `Radio`, `RadioGroup`, `Toggle`, `DatePicker`, `Textarea`, `Button`
 
 ## Available Hooks

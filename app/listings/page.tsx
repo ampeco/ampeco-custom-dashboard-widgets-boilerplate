@@ -2,7 +2,7 @@
  * Listings Page
  *
  * Displays paginated, sortable tables of charge points and sessions
- * Uses client-side pagination with TanStack Query
+ * Pages a listing at a time with a cursor, through TanStack Query
  */
 
 import { DashboardLayout } from "@/components/layout/DashboardLayout";

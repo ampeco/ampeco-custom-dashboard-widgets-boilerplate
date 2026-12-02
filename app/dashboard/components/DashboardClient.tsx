@@ -7,7 +7,12 @@ import { SessionsStatusChart } from "./SessionsStatusChart";
 import { RevenueChart } from "./RevenueChart";
 import { DailySessionCountChart } from "./DailySessionCountChart";
 import { PowerConsumptionChart } from "./PowerConsumptionChart";
-import { ApiResponse } from "@/lib/services/api";
+import {
+  FIRST_PAGE_CURSOR,
+  formatPageCount,
+  hasNextPage,
+  pageRecords,
+} from "@/lib/utils/cursor";
 
 export function DashboardClient() {
   // Fetch data using generic hooks
@@ -15,8 +20,9 @@ export function DashboardClient() {
     data: chargePointsResponse,
     isLoading: isLoadingChargePoints,
     error: chargePointsError,
-  } = useGet("/api/charge-points/v1.0", {
+  } = useGet("/api/charge-points/v2.0", {
     per_page: 100,
+    cursor: FIRST_PAGE_CURSOR,
   });
 
   const {
@@ -25,6 +31,7 @@ export function DashboardClient() {
     error: sessionsError,
   } = useGet("/api/sessions/v1.0", {
     per_page: 100,
+    cursor: FIRST_PAGE_CURSOR,
   });
 
   // Show loading state
@@ -50,22 +57,29 @@ export function DashboardClient() {
     );
   }
 
-  // Extract data arrays from response (handle both ApiResponse format and direct arrays)
-  const chargePoints =
-    (chargePointsResponse as ApiResponse<Record<string, unknown>[]>)?.data ||
-    [];
+  // Both listings are paged with a cursor, so an answer holds at most the
+  // first 100 records and says nothing about how many match altogether.
+  const chargePoints = pageRecords(chargePointsResponse);
+  const sessions = pageRecords(sessionsResponse);
 
-  const sessions =
-    (sessionsResponse as ApiResponse<Record<string, unknown>[]>)?.data || [];
+  // Stated as `100+` when a next page follows, because there is no total.
+  const sessionCount = formatPageCount(sessionsResponse);
 
-  const totalSessions =
-    (sessionsResponse as ApiResponse<Record<string, unknown>[]>)?.meta?.total ||
-    0;
+  // `charge-points/v2.0` has no filter for the status, so the counts below are
+  // taken from the charge points this one answer holds rather than asked for
+  // one status at a time. The note under the cards says so when more follow.
+  const moreChargePoints = hasNextPage(chargePointsResponse);
 
-  // Calculate KPIs for charge points by status
-  const activeChargePoints = chargePoints.filter(
+  // The denominator is a count of a cursor page, so it carries the same `+` as
+  // any other: `100+` while a next page follows.
+  const chargePointsSeen = formatPageCount(chargePointsResponse);
+
+  // Calculate KPIs for charge points by status. `charge-points/v2.0` states a
+  // charge point that is fully operative as `enabled`; `active` is a v1.0
+  // value and matches nothing here.
+  const enabledChargePoints = chargePoints.filter(
     (cp) =>
-      cp && typeof cp === "object" && "status" in cp && cp.status === "active"
+      cp && typeof cp === "object" && "status" in cp && cp.status === "enabled"
   ).length;
   const disabledChargePoints = chargePoints.filter(
     (cp) =>
@@ -153,29 +167,25 @@ export function DashboardClient() {
       </Card>
 
       {/* 2/3 width */}
-      <Card
-        header="Total Sessions"
-        showFooter={false}
-        className="md:col-span-8"
-      >
+      <Card header="Sessions" showFooter={false} className="md:col-span-8">
         <div className="flex items-baseline">
-          <span className="text-3xl font-bold">{totalSessions}</span>
+          <span className="text-3xl font-bold">{sessionCount}</span>
           <span className="ml-2 text-sm text-gray-500">
-            session{totalSessions !== 1 ? "s" : ""}
+            session{sessionCount === "1" ? "" : "s"}
           </span>
         </div>
       </Card>
 
       {/* 1/4 width */}
       <Card
-        header="Active Charge Points"
+        header="Enabled Charge Points"
         showFooter={false}
         className="md:col-span-3"
       >
         <div className="flex items-baseline">
-          <span className="text-3xl font-bold">{activeChargePoints}</span>
+          <span className="text-3xl font-bold">{enabledChargePoints}</span>
           <span className="ml-2 text-sm text-gray-500">
-            of {chargePoints.length}
+            of {chargePointsSeen}
           </span>
         </div>
       </Card>
@@ -189,7 +199,7 @@ export function DashboardClient() {
         <div className="flex items-baseline">
           <span className="text-3xl font-bold">{disabledChargePoints}</span>
           <span className="ml-2 text-sm text-gray-500">
-            of {chargePoints.length}
+            of {chargePointsSeen}
           </span>
         </div>
       </Card>
@@ -199,7 +209,7 @@ export function DashboardClient() {
         <div className="flex items-baseline">
           <span className="text-3xl font-bold">{outOfOrderChargePoints}</span>
           <span className="ml-2 text-sm text-gray-500">
-            of {chargePoints.length}
+            of {chargePointsSeen}
           </span>
         </div>
       </Card>
@@ -213,10 +223,17 @@ export function DashboardClient() {
         <div className="flex items-baseline">
           <span className="text-3xl font-bold">{demoChargePoints}</span>
           <span className="ml-2 text-sm text-gray-500">
-            of {chargePoints.length}
+            of {chargePointsSeen}
           </span>
         </div>
       </Card>
+
+      {/* The four counts above come from one page of charge points */}
+      {moreChargePoints && (
+        <p className="md:col-span-12 text-sm text-gray-500">
+          Based on the first 100 charge points.
+        </p>
+      )}
 
       {/* Full width */}
       <Card header="Power Consumption" className="md:col-span-12">

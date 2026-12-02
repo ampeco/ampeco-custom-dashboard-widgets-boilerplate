@@ -17,13 +17,32 @@ import {
 
 /**
  * API Response wrapper
+ *
+ * A listing paged with a cursor carries `links` and the cursor half of `meta`.
+ * It has no `total`: nothing counted the matching records. The page half of
+ * `meta` is what a listing answers when it is paged with `page`, which the
+ * Public API deprecated with a sunset date of 1 June 2026.
  */
 export interface ApiResponse<T> {
   data: T;
+  links?: {
+    first?: string | null;
+    last?: string | null;
+    prev?: string | null;
+    next?: string | null;
+  };
   meta?: {
-    current_page?: number;
-    last_page?: number;
+    path?: string;
     per_page?: number;
+    /** Cursor pagination: the cursor for the next page, null on the last one */
+    next_cursor?: string | null;
+    /** Cursor pagination: the cursor for the previous page, null on the first one */
+    prev_cursor?: string | null;
+    /** @deprecated Page pagination, sunset 1 June 2026 */
+    current_page?: number;
+    /** @deprecated Page pagination, sunset 1 June 2026 */
+    last_page?: number;
+    /** @deprecated Page pagination, sunset 1 June 2026. Cursor answers have no total */
     total?: number;
   };
 }

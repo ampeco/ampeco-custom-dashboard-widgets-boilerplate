@@ -6,16 +6,27 @@ import { ApiRequestError, ApiUnreachableError } from "@/lib/utils/api-error";
  * Unified API Route Handler
  *
  * Handles all AMPECO API requests dynamically:
- * - GET /api/charge-points/v1.0
- * - GET /api/charge-points/v1.0/{id}
- * - POST /api/charge-points/v1.0
- * - PATCH /api/charge-points/v1.0/{id}
- * - DELETE /api/charge-points/v1.0/{id}
+ * - GET /api/charge-points/v2.0
+ * - GET /api/charge-points/v2.0/{id}
+ * - POST /api/charge-points/v2.0
+ * - PATCH /api/charge-points/v2.0/{id}
+ * - DELETE /api/charge-points/v2.0/{id}
  * - GET /api/sessions/v1.0
  * - GET /api/sessions/v1.0/{id}
  * - GET /api/evses/v2.1
  * - GET /api/evses/v2.1/{id}
  * - And any other AMPECO API endpoint
+ *
+ * The query string is passed on as it stands, so a listing is asked for the
+ * way the Public API expects:
+ * - GET /api/sessions/v1.0?filter[status]=active&cursor=&per_page=100
+ * - GET /api/charge-points/v2.0?cursor=eyJpZCI6MTAsI...&per_page=10
+ *
+ * Filters are `filter[...]` with the field name in camelCase; a plain `status`
+ * parameter is not a filter and is ignored. Pages are asked for with `cursor`,
+ * empty for the first page and otherwise the value from the previous answer's
+ * `links.next` or `links.prev`. The `page` parameter is deprecated, with a
+ * sunset date of 1 June 2026.
  */
 
 interface RouteParams {

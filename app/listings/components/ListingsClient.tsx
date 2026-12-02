@@ -3,19 +3,31 @@
 /**
  * Listings Client Component
  *
- * Client-side component for displaying paginated charge points and sessions tables
+ * Client-side component for displaying charge points and sessions tables,
+ * paged with a cursor
  */
 
 import { useState } from "react";
 import { useGet } from "@/lib/hooks";
 import { SmartTableWrapper } from "./SmartTableWrapper";
 import { SessionsTableWrapper } from "./SessionsTableWrapper";
-import { Pagination, Loader, Message } from "@ampeco/ampeco-ui";
-import { ApiResponse } from "@/lib/services/api";
+import { CursorPagination } from "./CursorPagination";
+import { Loader, Message } from "@ampeco/ampeco-ui";
+import {
+  FIRST_PAGE_CURSOR,
+  formatPageCount,
+  nextCursor,
+  pageRecords,
+  prevCursor,
+} from "@/lib/utils/cursor";
 
 export function ListingsClient() {
-  const [chargePointsPage, setChargePointsPage] = useState(1);
-  const [sessionsPage, setSessionsPage] = useState(1);
+  // Each table holds the cursor of the page it is showing. An empty cursor is
+  // the first page; every other value came out of a `links.next` or
+  // `links.prev` the API returned, never built here.
+  const [chargePointsCursor, setChargePointsCursor] =
+    useState(FIRST_PAGE_CURSOR);
+  const [sessionsCursor, setSessionsCursor] = useState(FIRST_PAGE_CURSOR);
   const perPage = 10;
 
   // Fetch charge points
@@ -23,9 +35,9 @@ export function ListingsClient() {
     data: chargePointsResponse,
     isLoading: isLoadingChargePoints,
     error: chargePointsError,
-  } = useGet("/api/charge-points/v1.0", {
-    page: chargePointsPage,
+  } = useGet("/api/charge-points/v2.0", {
     per_page: perPage,
+    cursor: chargePointsCursor,
   });
 
   // Fetch sessions
@@ -34,26 +46,18 @@ export function ListingsClient() {
     isLoading: isLoadingSessions,
     error: sessionsError,
   } = useGet("/api/sessions/v1.0", {
-    page: sessionsPage,
     per_page: perPage,
+    cursor: sessionsCursor,
   });
 
   // Extract data arrays from response
-  const chargePoints =
-    (chargePointsResponse as ApiResponse<Record<string, unknown>[]>)?.data ||
-    [];
+  const chargePoints = pageRecords(chargePointsResponse);
+  const sessions = pageRecords(sessionsResponse);
 
-  const sessions =
-    (sessionsResponse as ApiResponse<Record<string, unknown>[]>)?.data || [];
-
-  // Get pagination metadata
-  const chargePointsTotal =
-    (chargePointsResponse as ApiResponse<Record<string, unknown>[]>)?.meta
-      ?.total || 0;
-
-  const sessionsTotal =
-    (sessionsResponse as ApiResponse<Record<string, unknown>[]>)?.meta?.total ||
-    0;
+  // A cursor answer carries no total, so each table states how many records it
+  // is showing and adds a `+` when a next page follows.
+  const chargePointsCount = formatPageCount(chargePointsResponse);
+  const sessionsCount = formatPageCount(sessionsResponse);
 
   return (
     <>
@@ -78,10 +82,7 @@ export function ListingsClient() {
           </div>
         ) : (
           <>
-            <p>
-              Showing {chargePoints.length} charge point(s) of{" "}
-              {chargePointsTotal}
-            </p>
+            <p>Showing {chargePointsCount} charge point(s)</p>
 
             {chargePoints.length === 0 ? (
               <div className="py-8 text-center text-lg">
@@ -91,17 +92,11 @@ export function ListingsClient() {
               <SmartTableWrapper data={chargePoints} />
             )}
 
-            {/* Pagination */}
-            {chargePointsTotal > perPage && (
-              <div className="p-4 flex items-center justify-center">
-                <Pagination
-                  page={chargePointsPage}
-                  totalItems={chargePointsTotal}
-                  pageSize={perPage}
-                  onChange={(page) => setChargePointsPage(page)}
-                />
-              </div>
-            )}
+            <CursorPagination
+              prevCursor={prevCursor(chargePointsResponse)}
+              nextCursor={nextCursor(chargePointsResponse)}
+              onNavigate={setChargePointsCursor}
+            />
           </>
         )}
       </div>
@@ -127,9 +122,7 @@ export function ListingsClient() {
           </div>
         ) : (
           <>
-            <p>
-              Showing {sessions.length} session(s) of {sessionsTotal}
-            </p>
+            <p>Showing {sessionsCount} session(s)</p>
 
             {sessions.length === 0 ? (
               <div className="py-8 text-center text-lg">No sessions found</div>
@@ -137,17 +130,11 @@ export function ListingsClient() {
               <SessionsTableWrapper data={sessions} />
             )}
 
-            {/* Pagination */}
-            {sessionsTotal > perPage && (
-              <div className="p-4 flex items-center justify-center">
-                <Pagination
-                  page={sessionsPage}
-                  totalItems={sessionsTotal}
-                  pageSize={perPage}
-                  onChange={(page) => setSessionsPage(page)}
-                />
-              </div>
-            )}
+            <CursorPagination
+              prevCursor={prevCursor(sessionsResponse)}
+              nextCursor={nextCursor(sessionsResponse)}
+              onNavigate={setSessionsCursor}
+            />
           </>
         )}
       </div>
