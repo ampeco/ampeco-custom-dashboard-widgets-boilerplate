@@ -1,8 +1,8 @@
 /**
  * Helper to extract JWT context from Next.js request headers
  *
- * Used in Server Components and Server Actions to access
- * JWT payload information without re-verifying the token.
+ * The middleware verifies the token and puts its claims on the request. This
+ * reads them back, without verifying the token a second time.
  */
 
 import { headers } from "next/headers";
@@ -21,7 +21,15 @@ export interface JwtContext {
 
 /**
  * Gets JWT context from request headers
- * @returns JWT context or null if not available
+ *
+ * In an `/api` route handler it returns a context with either token delivery
+ * channel. The middleware is what guarantees it: `/api/*` without a validated
+ * token is answered 401 before the handler runs, so a handler that runs always
+ * has claims on its request. `/api/health` is the exception, because the
+ * middleware skips it. In a Server Component it returns a context only with
+ * query parameter delivery: with postMessage the page itself is requested
+ * without a token, so there are no claims on the request and this returns null.
+ * @returns JWT context, or null when the request carried no validated token
  */
 export async function getJwtContext(): Promise<JwtContext | null> {
   const headersList = await headers();

@@ -36,15 +36,15 @@ Before integrating your widget, ensure you have:
 3. Create a new custom widget
 4. Fill in the following:
 
-   | Field                                    | Value                            | Description                                                           |
-   | ---------------------------------------- | -------------------------------- | --------------------------------------------------------------------- |
-   | **Name**                                 | Your Widget Name                 | Human-readable name for the widget                                    |
-   | **URL to embed**                         | `https://your-widget.com/`       | Full URL of your widget                                               |
-   | **Width**                                | Full width or 1/3                | Widget width in dashboard                                             |
-   | **Height**                               | Fixed height in pixels or "auto" | Fixed height in pixels or auto                                        |
-   | **Sandbox options**                      | See below                        | iframe sandbox attributes                                             |
-   | **Enable admin user impersonation**      | ✅ Enabled                       | Allow JWT for API calls                                               |
-   | **Impersonation token delivery channel** | postMessage (recommended)        | How the JWT reaches the widget, see [Token Delivery](#token-delivery) |
+   | Field                                    | Value                            | Description                                                                 |
+   | ---------------------------------------- | -------------------------------- | --------------------------------------------------------------------------- |
+   | **Name**                                 | Your Widget Name                 | Human-readable name for the widget                                          |
+   | **URL to embed**                         | `https://your-widget.com/`       | The page address. AMPECO adds the token itself and fills in no placeholders |
+   | **Width**                                | Full width or 1/3                | Widget width in dashboard                                                   |
+   | **Height**                               | Fixed height in pixels or "auto" | Fixed height in pixels or auto                                              |
+   | **Sandbox options**                      | See below                        | iframe sandbox attributes                                                   |
+   | **Enable admin user impersonation**      | ✅ Enabled                       | Allow JWT for API calls                                                     |
+   | **Impersonation token delivery channel** | postMessage (recommended)        | How the JWT reaches the widget, see [Token Delivery](#token-delivery)       |
 
 ### Step 2: Configure Sandbox Options
 
@@ -62,7 +62,7 @@ The sandbox attribute for the iframe. If nothing is selected the iframe will not
 - Allows the iframe content to navigate its top-level browsing context
 - Allows the iframe content to navigate its top-level browsing context, but only if initiated by user
 
-If you select any sandbox option and use postMessage delivery, **Allow Same Origin** ("Allows the iframe content to be treated as being from the same origin") must be selected. Without it the iframe has no origin and cannot receive the token.
+If you select any sandbox option and use postMessage delivery, **Allows the iframe content to be treated as being from the same origin** has to be selected: the form refuses to save without it. An iframe sandboxed without that option has no origin of its own, so AMPECO has nowhere to send the token.
 
 ### Step 3: Enable Impersonation
 
@@ -125,6 +125,8 @@ With `REQUIRE_IMPERSONATION=true`, a token passed to `getApiService().request()`
 
 AMPECO gives the widget its JWT in one of two ways, chosen in the widget's settings under **Impersonation token delivery channel**. The template supports both without configuration.
 
+A widget created on AMPECO 3.285.0 or later starts on **postMessage**. One created before that keeps **Query parameter** until someone changes it, so check the setting on an older widget rather than assuming.
+
 **postMessage (recommended)** keeps the token out of the URL, and so out of server logs, browser history and referrer headers:
 
 1. AMPECO loads the widget page without a token. The page is served without authentication and holds no data.
@@ -138,6 +140,8 @@ AMPECO gives the widget its JWT in one of two ways, chosen in the widget's setti
 This is implemented in `lib/providers/widget-token-provider.tsx` (browser) and `middleware.ts` (server). Every request to `/api/*` requires a valid token in both channels.
 
 Because a page can be requested by anyone without a token, a Server Component must not render data unless `getJwtContext()` returns a context. `getApiService()` enforces this itself: it throws when the request has no validated JWT. Data from any other source needs your own check.
+
+`getJwtContext()` returns a context in an `/api` route handler with either delivery channel. The middleware is what guarantees it: a request to `/api/*` without a validated token is answered 401 before the handler runs, so a handler that runs always has claims on its request. `/api/health` is the exception, because the middleware skips it. In a Server Component it returns a context only with query parameter delivery: with postMessage the page itself is requested without a token, and it returns `null`.
 
 The token is valid for 12 hours. AMPECO does not issue a new one while the page stays open, so a widget left open longer stops loading data until the admin reloads the page.
 
@@ -158,7 +162,7 @@ The same response carries `X-Frame-Options: SAMEORIGIN`. A browser that supports
 ## Project Structure
 
 ```text
-ampeco-custom-widget-template/
+ampeco-custom-dashboard-widgets-boilerplate/
 ├── app/
 │   ├── dashboard/         # Full dashboard example
 │   ├── listings/          # Data listing example
@@ -176,7 +180,6 @@ ampeco-custom-widget-template/
 │   ├── auth/              # JWT authentication
 │   ├── config/            # Configuration
 │   ├── hooks/             # React hooks
-│   ├── middleware/        # Security utilities
 │   ├── providers/         # React providers (QueryProvider)
 │   ├── services/          # API services
 │   └── utils/             # Helper utilities
@@ -239,6 +242,7 @@ ampeco-custom-widget-template/
    - Create a custom widget on your tenant with **URL to embed** `http://localhost:3000/dashboard` (or any route like `/listings`, `/form`, etc.)
    - Open the dashboard in AMPECO that shows the widget. AMPECO issues a JWT whose audience is `http://localhost:3000` and delivers it to the widget
    - `localhost` is not exempt from the audience check: a token copied from a widget with a different URL is rejected when `WIDGET_ORIGIN` is set
+   - The back office is served over `https` and the widget over `http://localhost:3000`. That is not mixed content: browsers count `http://localhost` as a secure origin, so there is no mixed content error to look for. What does stop it is that a hosted tenant's back office is a public site, and Chrome 158 does not let a public site load a page from your own machine — the frame stays blank, the request never reaches the widget's server, and the console says nothing. Give the widget an address the back office can reach instead of hunting the console
 
 ### Adding New Features
 
@@ -790,11 +794,13 @@ export function ChargePointDetails({ id }: { id: string }) {
 
 ### Query Configuration
 
-Default query options (configured in `query-provider.tsx`):
+`useGet` keeps data fresh for 30 seconds; after that the next render fetches again. The hook sets this itself, so it is what you get from every call that does not override it.
 
-- **staleTime**: 60 seconds (data considered fresh)
-- **refetchOnWindowFocus**: false (prevents refetch on tab focus)
-- **retry**: 1 (retry failed requests once)
+The query client (in `query-provider.tsx`) sets three defaults. `useGet` overrides the first and inherits the other two:
+
+- **staleTime**: 60 seconds — overridden by the hook's 30, so it reaches only queries written without the template's hooks
+- **refetchOnWindowFocus**: false (prevents refetch on tab focus) — inherited by `useGet`
+- **retry**: 1 (retry failed requests once) — inherited by `useGet`, and set again for the mutation hooks
 
 You can override these per query:
 
@@ -924,17 +930,17 @@ The template includes five example implementations that demonstrate different pa
 
 - Width: Full width
 - Height: Auto or fixed (e.g., 800px)
-- URL: `https://your-widget.com/dashboard?token={jwt}`
+- URL: `https://your-widget.com/dashboard`
 
 **Implementation:**
 
 - Use `DashboardLayout` component
-- Fetch data in Server Components
+- Fetch data in Client Components with the TanStack Query hooks: with postMessage delivery a Server Component is rendered without a token, so it has no admin to impersonate
 - Implement navigation between views
 - Multiple KPI cards using Card component from @ampeco/ampeco-ui
 - Charts and visualizations
 - Responsive layout for full-width iframe
-- Server-side data fetching with error handling
+- Error handling around every fetch
 
 ### Pattern 2: Single Metric Widget (`/widget`)
 
@@ -944,9 +950,9 @@ The template includes five example implementations that demonstrate different pa
 
 **Configuration:**
 
-- Width: 1/3 or 2/3
+- Width: 1/3
 - Height: Auto or fixed (e.g., 200px)
-- URL: `https://your-widget.com/widget?token={jwt}`
+- URL: `https://your-widget.com/widget`
 
 **Implementation:**
 
@@ -955,7 +961,7 @@ The template includes five example implementations that demonstrate different pa
 - Minimal UI, focused on single metric
 - Compact single-metric display
 - Auto-refreshing data using TanStack Query with `refetchInterval`
-- Designed for 1/3 or 2/3 width
+- Designed for 1/3 width
 
 **Example with TanStack Query:**
 
@@ -991,7 +997,7 @@ export function ActiveSessionsWidget() {
 
 - Width: Full width
 - Height: Auto
-- URL: `https://your-widget.com/listings?token={jwt}`
+- URL: `https://your-widget.com/listings`
 
 **Implementation:**
 
@@ -1009,9 +1015,9 @@ export function ActiveSessionsWidget() {
 
 **Configuration:**
 
-- Width: Full width or 2/3
+- Width: Full width
 - Height: Auto
-- URL: `https://your-widget.com/form?token={jwt}`
+- URL: `https://your-widget.com/form`
 
 **Implementation:**
 
@@ -1028,9 +1034,9 @@ export function ActiveSessionsWidget() {
 
 **Configuration:**
 
-- Width: Full width or 2/3
+- Width: Full width
 - Height: Auto
-- URL: `https://your-widget.com/edit-charge-point?token={jwt}&id={resourceId}`
+- URL: `https://your-widget.com/edit-charge-point`
 
 **Implementation:**
 
@@ -1346,7 +1352,7 @@ For full API reference, see: <https://developers.ampeco.com/>
 
 - **Public Key**: Cache for 1 hour (already implemented)
 - **API Responses**: TanStack Query handles automatic caching
-  - Default `staleTime`: 60 seconds
+  - `useGet` keeps data fresh for 30 seconds; the query client's 60-second default applies only to queries made without the template's hooks
   - Adjust per query based on data freshness needs
   - Use `gcTime` (formerly `cacheTime`) to control how long unused data stays in cache
 - **Static Assets**: Use CDN for images, fonts, etc.
@@ -1421,11 +1427,12 @@ export function Dashboard() {
 **Solutions:**
 
 1. Check browser console for errors
-2. Verify the widget receives the JWT token: in the URL with query parameter delivery, or by postMessage (with sandbox options set, **Allow Same Origin** must be selected)
+2. Verify the widget receives the JWT token: in the URL with query parameter delivery, or by postMessage. With any sandbox option selected, postMessage needs **Allows the iframe content to be treated as being from the same origin**, and the widget's form refuses to save without it
 3. Check CSP headers allow AMPECO domains
 4. Verify widget URL is accessible from AMPECO backend
 5. Check that "Admin user impersonation" is enabled in AMPECO
 6. Verify `frame-ancestors` includes AMPECO tenant URL
+7. In local development against a hosted tenant, do not look for a mixed content error: `http://localhost` counts as a secure origin, so there is none. Chrome 158 does not let a public site load a page from your own machine, so the frame stays blank and the request never reaches the widget's server. Serve the widget from an address the back office can reach
 
 ### JWT Verification Fails
 

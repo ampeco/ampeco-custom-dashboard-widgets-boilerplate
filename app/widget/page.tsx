@@ -1,7 +1,7 @@
 /**
  * Widget Page
  *
- * Single metric widget with auto-refresh (for 1/3 or 2/3 width display)
+ * Single metric widget with auto-refresh (for 1/3 width display)
  */
 
 "use client";
