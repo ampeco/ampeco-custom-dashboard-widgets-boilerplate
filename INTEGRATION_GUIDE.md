@@ -1155,9 +1155,9 @@ Here's how the dashboard example uses different card widths:
     <p className="text-3xl font-bold">42</p>
   </Card>
 
-  {/* 1/3 width - Total Energy */}
+  {/* 1/3 width - Energy Delivered */}
   <Card className="md:col-span-4">
-    <h3>Total Energy Delivered</h3>
+    <h3>Energy Delivered, last 7 days</h3>
     <p className="text-3xl font-bold">1,234.56 kWh</p>
   </Card>
 
@@ -1181,17 +1181,17 @@ Here's how the dashboard example uses different card widths:
 
   {/* Full width - Large chart */}
   <Card className="md:col-span-12">
-    <h3>Power Consumption</h3>
+    <h3>Power Consumption, last 7 days</h3>
     <PowerConsumptionChart />
   </Card>
 
   {/* 1/2 width - Side-by-side charts */}
   <Card className="md:col-span-6">
-    <h3>Sessions by Status</h3>
+    <h3>Sessions by Status, last 7 days</h3>
     <SessionsStatusChart />
   </Card>
   <Card className="md:col-span-6">
-    <h3>Energy Over Time</h3>
+    <h3>Energy Delivered Over Time, last 7 days</h3>
     <EnergyChart />
   </Card>
 </div>
