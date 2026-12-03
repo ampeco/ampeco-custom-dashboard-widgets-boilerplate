@@ -19,7 +19,7 @@ import {
 } from "@ampeco/ampeco-ui";
 import type { SelectOption } from "@ampeco/ampeco-ui";
 import { useState, useEffect } from "react";
-import { useGet, usePatch } from "@/lib/hooks";
+import { useGet, usePatch, useWidgetResource } from "@/lib/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { FIRST_PAGE_CURSOR, pageRecords } from "@/lib/utils/cursor";
@@ -44,9 +44,22 @@ const statusOptions: SelectOption<string>[] = [
   { label: "Demo", value: "demo" },
 ];
 
+/**
+ * The resource page AMPECO names when this widget is placed on a charge point
+ */
+const CHARGE_POINT_RESOURCE = "charge_point";
+
 export function EditChargePointForm() {
   const searchParams = useSearchParams();
   const idFromUrl = searchParams.get("id");
+
+  // The record this widget is shown on. Placed under **Resource pages** on a
+  // charge point, the token names that charge point, so the form opens it
+  // instead of asking the admin to find it again. On a dashboard, and on a
+  // resource page about anything else, this is null and nothing changes.
+  const { resource, resourceId } = useWidgetResource();
+  const chargePointFromPage =
+    resource === CHARGE_POINT_RESOURCE ? resourceId : null;
 
   // Initialize with URL param if present, otherwise allow manual selection
   const [selectedChargePointId, setSelectedChargePointId] = useState<
@@ -74,8 +87,13 @@ export function EditChargePointForm() {
   // offers the first 100 charge points rather than all of them.
   const chargePoints = pageRecords(chargePointsResponse);
 
-  // Use URL param if available, otherwise use selectedChargePointId from state
-  const chargePointIdToFetch = idFromUrl || selectedChargePointId;
+  // Which charge point the form is on. `?id=` still wins, because it is set
+  // only when the admin opened this page from the widget's own listing. Then
+  // whatever the admin picked from the dropdown, and last the charge point
+  // whose page the widget sits on, which is what opens when the admin has
+  // picked nothing yet.
+  const chargePointIdToFetch =
+    idFromUrl || selectedChargePointId || chargePointFromPage;
 
   // Fetch selected charge point details
   const {
@@ -149,7 +167,7 @@ export function EditChargePointForm() {
       queryClient.invalidateQueries({
         queryKey: ["ampeco", "api", "/api/charge-points/v2.0"],
       });
-      const idToInvalidate = idFromUrl || selectedChargePointId;
+      const idToInvalidate = chargePointIdToFetch;
       if (idToInvalidate) {
         queryClient.invalidateQueries({
           queryKey: [
@@ -164,7 +182,7 @@ export function EditChargePointForm() {
   });
 
   const onSubmit = async (data: ChargePointFormData) => {
-    const idToUpdate = idFromUrl || selectedChargePointId;
+    const idToUpdate = chargePointIdToFetch;
     if (!idToUpdate) {
       return;
     }
@@ -221,7 +239,7 @@ export function EditChargePointForm() {
             <div className="mb-4">
               <Select
                 label="Select Charge Point"
-                value={idFromUrl || selectedChargePointId || null}
+                value={chargePointIdToFetch}
                 onChange={(value) => {
                   const newValue = Array.isArray(value) ? value[0] : value;
                   setSelectedChargePointId(newValue || null);
@@ -235,7 +253,7 @@ export function EditChargePointForm() {
             </div>
 
             {/* Form Fields - Only show when charge point is selected */}
-            {(idFromUrl || selectedChargePointId) && (
+            {chargePointIdToFetch && (
               <>
                 {isLoadingSelected ? (
                   <div className="flex justify-center py-8">

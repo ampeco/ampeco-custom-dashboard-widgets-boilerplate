@@ -20,6 +20,8 @@ const JWT_CONTEXT_HEADERS = [
   "x-ampeco-impersonate",
   "x-ampeco-jwt-token",
   "x-ampeco-tenant-url",
+  "x-ampeco-resource",
+  "x-ampeco-resource-id",
 ];
 
 /**
@@ -98,6 +100,18 @@ export async function middleware(request: NextRequest) {
     requestHeaders.set("x-ampeco-impersonate", payload.impersonate.toString());
     requestHeaders.set("x-ampeco-jwt-token", token); // Store token for API calls
     requestHeaders.set("x-ampeco-tenant-url", payload.iss);
+
+    // The page the widget is shown on. On a dashboard the back office sends
+    // `dashboards` and no record; on a resource page it sends the page's own
+    // name, such as `charge_point`, and the record's ID. A token issued
+    // before these claims existed carries neither, so both are optional and
+    // are left unset rather than written as the string "undefined".
+    if (payload.resource) {
+      requestHeaders.set("x-ampeco-resource", payload.resource);
+    }
+    if (payload.resource_id) {
+      requestHeaders.set("x-ampeco-resource-id", payload.resource_id);
+    }
 
     return NextResponse.next({
       request: {

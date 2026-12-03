@@ -6,6 +6,14 @@ An existing deployment needs no change to keep working after this update. Adding
 
 ### Added
 
+- **Pages can tell which record they are shown on**: new hook `useWidgetResource()`
+  - A widget listed under **Resource pages** is rendered on a record's own detail page, and AMPECO says which one in the token: `resource` is the page (`charge_point`, `location`, `evse`, `partner`, `user`, `session`, `circuit`, `issue`, or `dashboards`) and `resource_id` is the record. The template verified those claims and then dropped them, so a widget on a charge point's page could not tell which charge point it was on
+  - `useWidgetResource()` returns the page and the record to a Client Component. It reads them from the widget's own `/api/widget-context` route, which answers from the claims the middleware verified — not by decoding the token in the browser, which would be reading an unverified string, and which with postMessage delivery the page cannot do before the token arrives. So it works with both settings of **Impersonation token delivery channel**
+  - The route answers with the page and the record and nothing else. The token is deliberately not in the answer: the browser already holds it, so a second copy would add no capability
+  - In a Server Component the same two values are on `getJwtContext()` as `resource` and `resourceId`, subject to the limit every claim there has — with postMessage delivery the page is requested without a token and the context is `null`
+  - The middleware leaves both headers unset when the token carries no such claim, so a token issued before AMPECO sent them reads as no record rather than the string `"undefined"`
+  - **The edit charge point example uses it**: placed on a charge point's page, the form opens that charge point instead of asking the admin to find it again in a dropdown. Everywhere else nothing changes — `?id=`, which is set only when the page is opened from the widget's own listing, still wins, and the dropdown still overrides both
+
 - **An API token issued as a client ID and secret**: new settings `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET`
   - A tenant issues its API token in one of two shapes, decided by its **API token security** setting: a single legacy token, or a token ID and a one-time secret. A newly provisioned tenant issues the pair, which the Public API refuses as a bearer — every call answered 401, and nothing in the answer said the credential was the wrong shape
   - A deployment sets one shape. `AMPECO_API_TOKEN` is sent unchanged, as before. `AMPECO_CLIENT_ID` and `AMPECO_CLIENT_SECRET` are exchanged at `POST https://{tenant}/public-api/oauth/token` with `grant_type=client_credentials`, and the bearer token that comes back is sent instead

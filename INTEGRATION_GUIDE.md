@@ -145,6 +145,54 @@ Because a page can be requested by anyone without a token, a Server Component mu
 
 The token is valid for 12 hours. AMPECO does not issue a new one while the page stays open, so a widget left open longer stops loading data until the admin reloads the page.
 
+### The Page the Widget Is Shown On
+
+A widget can sit on a dashboard, and it can sit on a record's own detail page. The **Resource pages** setting is where you say which detail pages it appears on. AMPECO then tells the widget where it is, in two claims on the token:
+
+- `resource` — the page, such as `charge_point`. On a dashboard it is `dashboards`
+- `resource_id` — the record that page is about. Empty on a dashboard
+
+These are the `resource` values of the detail pages a widget can be placed on:
+
+`charge_point`, `location`, `evse`, `partner`, `user`, `session`, `circuit`, `issue`
+
+In a Client Component, read them with `useWidgetResource()`:
+
+```tsx
+"use client";
+import { useWidgetResource } from "@/lib/hooks";
+
+export function ChargePointNotes() {
+  const { resource, resourceId, isLoading } = useWidgetResource();
+
+  if (isLoading) {
+    return <Loader size="sm" />;
+  }
+
+  // The same widget can also be on a dashboard, where there is no record
+  if (resource !== "charge_point" || !resourceId) {
+    return <p>Open a charge point to see its notes.</p>;
+  }
+
+  return <Notes chargePointId={resourceId} />;
+}
+```
+
+The hook asks the widget's own `/api/widget-context` route, which answers from the claims the middleware verified. That is what makes it work with both delivery channels: with postMessage the page is requested without a token, so the page itself was rendered knowing nothing, and the browser cannot verify a token for itself.
+
+`resource` is empty until the answer arrives, so wait for `isLoading` rather than reading an empty `resource` as "not a resource page".
+
+In a Server Component the same two values are on the context, with the caveat that applies to every claim there — `getJwtContext()` returns `null` with postMessage delivery:
+
+```tsx
+const context = await getJwtContext();
+if (context?.resource === "charge_point" && context.resourceId) {
+  // the widget is on charge point context.resourceId
+}
+```
+
+A token issued before AMPECO sent these claims carries neither, so a widget that needs a record should say what to do when there is none rather than assume one.
+
 ### CORS Configuration
 
 `next.config.ts` lists in `frame-ancestors` the pages allowed to embed the widget:
@@ -1037,11 +1085,14 @@ export function ActiveSessionsWidget() {
 - Width: Full width
 - Height: Auto
 - URL: `https://your-widget.com/edit-charge-point`
+- Resource pages: add the charge point page, so the widget opens the charge
+  point the admin is already looking at
 
 **Implementation:**
 
 - Use TanStack Query mutations (`usePatch`)
-- Select resource from dropdown or via URL parameter
+- Open the charge point the widget is placed on, read with `useWidgetResource()`
+- Otherwise select the charge point from the dropdown or via URL parameter
 - Automatic form prefilling when resource is selected
 - Client and server-side validation
 - Error handling and success messages
