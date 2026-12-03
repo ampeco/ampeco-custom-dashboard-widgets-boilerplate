@@ -2,59 +2,95 @@
  * iframe Communication Utilities
  *
  * Handles communication between the widget and AMPECO parent frame
- * for auto-height adjustment and theme changes
  */
 
 /**
- * Sends height update to parent frame
- * @param height Height in pixels
- * @param origin Allowed origin (AMPECO tenant URL)
+ * Message the widget sends to AMPECO with the height of its page
+ *
+ * A widget whose **Height** is "auto" is given no usable height by the
+ * browser, which falls back to 150 px, so the page says how tall it is and
+ * AMPECO resizes the iframe to match. AMPECO rounds the height up to a whole
+ * pixel and caps it at 3,000 px.
  */
-export function sendHeightUpdate(height: number, origin: string): void {
-  if (typeof window === "undefined") {
+export const HEIGHT_MESSAGE_TYPE = "ampeco:embed-card:resize";
+
+/**
+ * The height of the page content, in CSS pixels
+ *
+ * `document.body` is measured rather than the document, because a document is
+ * never shorter than the window it is shown in: a page shorter than the iframe
+ * would report the iframe's own height and the widget could then only grow.
+ */
+function pageHeight(): number {
+  return document.body.scrollHeight;
+}
+
+/**
+ * Sends the height of the page to AMPECO
+ *
+ * @param origin AMPECO tenant origin, the same one the token is asked for
+ */
+export function sendPageHeight(origin: string): void {
+  if (typeof window === "undefined" || !origin) {
     return;
   }
 
   window.parent.postMessage(
     {
-      type: "resize",
-      height: height,
+      type: HEIGHT_MESSAGE_TYPE,
+      height: pageHeight(),
     },
     origin
   );
 }
 
 /**
- * Automatically adjusts iframe height based on content
- * @param origin Allowed origin (AMPECO tenant URL)
+ * Tells AMPECO how tall this page is, and again whenever that changes
+ *
+ * The height is sent once the page has loaded, whenever the content changes
+ * height, and when the window is resized. A height equal to the one last sent
+ * is not sent again: the observer fires on every layout change, and most of
+ * them leave the page the same height.
+ *
+ * @param origin AMPECO tenant origin, the same one the token is asked for
+ * @returns A function that stops reporting
  */
-export function autoAdjustHeight(origin: string): void {
-  if (typeof window === "undefined") {
-    return;
+export function observePageHeight(origin: string): () => void {
+  if (typeof window === "undefined" || !origin) {
+    return () => {};
   }
 
-  const updateHeight = () => {
-    const height = document.body.scrollHeight;
-    sendHeightUpdate(height, origin);
+  let lastSent: number | null = null;
+
+  const report = () => {
+    const height = pageHeight();
+    if (height === lastSent) {
+      return;
+    }
+
+    lastSent = height;
+    sendPageHeight(origin);
   };
 
-  // Update on load
   if (document.readyState === "complete") {
-    updateHeight();
+    report();
   } else {
-    window.addEventListener("load", updateHeight);
+    window.addEventListener("load", report);
   }
 
-  // Update on resize
-  window.addEventListener("resize", updateHeight);
+  window.addEventListener("resize", report);
 
-  // Update on content changes (MutationObserver)
-  const observer = new MutationObserver(updateHeight);
-  observer.observe(document.body, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-  });
+  // ResizeObserver reports the content changing height, which a resize event
+  // does not: the window stays the same size while the page inside it grows.
+  const observer =
+    typeof ResizeObserver === "undefined" ? null : new ResizeObserver(report);
+  observer?.observe(document.body);
+
+  return () => {
+    window.removeEventListener("load", report);
+    window.removeEventListener("resize", report);
+    observer?.disconnect();
+  };
 }
 
 /**
@@ -110,4 +146,3 @@ export function sendActionToParent(
     origin
   );
 }
-
