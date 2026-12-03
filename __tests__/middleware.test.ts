@@ -117,4 +117,108 @@ describe("middleware", () => {
     expect(response.status).toBe(200);
     expect(mockedVerifyJwt).toHaveBeenCalledWith("abc", expect.any(String));
   });
+
+  it("should pass on the page and record the token names", async () => {
+    mockedVerifyJwt.mockResolvedValue({
+      ...payload,
+      resource: "charge_point",
+      resource_id: "12",
+    });
+    const request = new NextRequest(
+      "https://widgets.example.com/api/widget-context",
+      { headers: { Authorization: "Bearer abc" } }
+    );
+
+    const response = await middleware(request);
+
+    expect(response.headers.get("x-middleware-request-x-ampeco-resource")).toBe(
+      "charge_point"
+    );
+    expect(
+      response.headers.get("x-middleware-request-x-ampeco-resource-id")
+    ).toBe("12");
+  });
+
+  it("should leave the record unset on a dashboard rather than writing undefined", async () => {
+    mockedVerifyJwt.mockResolvedValue({ ...payload, resource: "dashboards" });
+    const request = new NextRequest(
+      "https://widgets.example.com/api/widget-context",
+      { headers: { Authorization: "Bearer abc" } }
+    );
+
+    const response = await middleware(request);
+
+    expect(response.headers.get("x-middleware-request-x-ampeco-resource")).toBe(
+      "dashboards"
+    );
+    expect(
+      response.headers.get("x-middleware-request-x-ampeco-resource-id")
+    ).toBeNull();
+    expect(response.headers.get("x-middleware-override-headers")).not.toContain(
+      "x-ampeco-resource-id"
+    );
+  });
+
+  it("should drop a forged page and record from the caller's own headers", async () => {
+    const request = new NextRequest("https://widgets.example.com/dashboard", {
+      headers: {
+        "x-ampeco-resource": "charge_point",
+        "x-ampeco-resource-id": "999",
+      },
+    });
+
+    const response = await middleware(request);
+
+    expect(response.status).toBe(200);
+    expect(
+      response.headers.get("x-middleware-request-x-ampeco-resource-id")
+    ).toBeNull();
+    expect(response.headers.get("x-middleware-override-headers")).not.toContain(
+      "x-ampeco-resource"
+    );
+  });
+
+  it("should drop a forged record the token itself does not name", async () => {
+    // A dashboard token names no record, so nothing overwrites a record the
+    // caller sends with it.
+    mockedVerifyJwt.mockResolvedValue({ ...payload, resource: "dashboards" });
+    const request = new NextRequest(
+      "https://widgets.example.com/api/widget-context",
+      {
+        headers: {
+          Authorization: "Bearer abc",
+          "x-ampeco-resource-id": "999",
+        },
+      }
+    );
+
+    const response = await middleware(request);
+
+    expect(
+      response.headers.get("x-middleware-request-x-ampeco-resource-id")
+    ).toBeNull();
+  });
+
+  it("should drop a forged page a token predating the claim does not name", async () => {
+    mockedVerifyJwt.mockResolvedValue(payload);
+    const request = new NextRequest(
+      "https://widgets.example.com/api/widget-context",
+      {
+        headers: {
+          Authorization: "Bearer abc",
+          "x-ampeco-resource": "charge_point",
+          "x-ampeco-resource-id": "999",
+        },
+      }
+    );
+
+    const response = await middleware(request);
+
+    expect(
+      response.headers.get("x-middleware-request-x-ampeco-resource")
+    ).toBeNull();
+    expect(
+      response.headers.get("x-middleware-request-x-ampeco-resource-id")
+    ).toBeNull();
+  });
 });
