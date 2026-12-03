@@ -32,6 +32,27 @@ const chargePointSchema = z.object({
 
 type ChargePointFormData = z.infer<typeof chargePointSchema>;
 
+/**
+ * The form's fields as a charge point answer holds them. The API returns the
+ * record either on its own or wrapped in `data`, so both shapes are read.
+ */
+function chargePointValues(answer: unknown): ChargePointFormData {
+  let record: Record<string, unknown> = {};
+
+  if (answer && typeof answer === "object") {
+    const wrapped = answer as { data?: unknown };
+    record =
+      wrapped.data && typeof wrapped.data === "object"
+        ? (wrapped.data as Record<string, unknown>)
+        : (answer as Record<string, unknown>);
+  }
+
+  return {
+    name: (record.name as string) || "",
+    status: (record.status as string) || "",
+  };
+}
+
 // Status options. These are the values `charge-points/v2.0` documents: it
 // states a charge point that is fully operative as `enabled`, where v1.0 said
 // `active`. A charge point stored as `active` is read back as `enabled`, so an
@@ -129,27 +150,7 @@ export function EditChargePointForm() {
   // Update form when charge point data is loaded
   useEffect(() => {
     if (selectedChargePoint && chargePointIdToFetch) {
-      // Handle both direct object and wrapped in data property
-      let name = "";
-      let status = "";
-
-      if (
-        selectedChargePoint &&
-        typeof selectedChargePoint === "object" &&
-        "data" in selectedChargePoint &&
-        selectedChargePoint.data &&
-        typeof selectedChargePoint.data === "object"
-      ) {
-        // Response wrapped in data property
-        const cpData = selectedChargePoint.data as Record<string, unknown>;
-        name = (cpData.name as string) || "";
-        status = (cpData.status as string) || "";
-      } else {
-        // Direct response
-        const cp = selectedChargePoint as Record<string, unknown>;
-        name = (cp.name as string) || "";
-        status = (cp.status as string) || "";
-      }
+      const { name, status } = chargePointValues(selectedChargePoint);
 
       // Populate form fields with charge point data
       setValue("name", name, { shouldValidate: false });
@@ -198,9 +199,23 @@ export function EditChargePointForm() {
   };
 
   const handleReset = () => {
-    reset();
     setSelectedChargePointId(null);
     setSubmittedData(null);
+
+    // Clearing the dropdown does not always change which charge point the form
+    // is on: `?id=` and the record the widget's page is about both outlive it.
+    // When the same charge point stays, the effect above does not run again,
+    // so the fields are put back from what is already loaded. Emptying them
+    // would leave the admin on a charge point with a blank form and no way to
+    // fill it back in.
+    const idAfterReset = idFromUrl || chargePointFromPage;
+
+    if (idAfterReset === chargePointIdToFetch && selectedChargePoint) {
+      reset(chargePointValues(selectedChargePoint));
+      return;
+    }
+
+    reset({ name: "", status: "" });
   };
 
   // Charge point selection options

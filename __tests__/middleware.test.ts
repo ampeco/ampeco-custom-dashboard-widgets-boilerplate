@@ -177,4 +177,48 @@ describe("middleware", () => {
       "x-ampeco-resource"
     );
   });
+
+  it("should drop a forged record the token itself does not name", async () => {
+    // A dashboard token names no record, so nothing overwrites a record the
+    // caller sends with it.
+    mockedVerifyJwt.mockResolvedValue({ ...payload, resource: "dashboards" });
+    const request = new NextRequest(
+      "https://widgets.example.com/api/widget-context",
+      {
+        headers: {
+          Authorization: "Bearer abc",
+          "x-ampeco-resource-id": "999",
+        },
+      }
+    );
+
+    const response = await middleware(request);
+
+    expect(
+      response.headers.get("x-middleware-request-x-ampeco-resource-id")
+    ).toBeNull();
+  });
+
+  it("should drop a forged page a token predating the claim does not name", async () => {
+    mockedVerifyJwt.mockResolvedValue(payload);
+    const request = new NextRequest(
+      "https://widgets.example.com/api/widget-context",
+      {
+        headers: {
+          Authorization: "Bearer abc",
+          "x-ampeco-resource": "charge_point",
+          "x-ampeco-resource-id": "999",
+        },
+      }
+    );
+
+    const response = await middleware(request);
+
+    expect(
+      response.headers.get("x-middleware-request-x-ampeco-resource")
+    ).toBeNull();
+    expect(
+      response.headers.get("x-middleware-request-x-ampeco-resource-id")
+    ).toBeNull();
+  });
 });

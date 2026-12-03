@@ -94,6 +94,13 @@ export async function middleware(request: NextRequest) {
     // Store JWT payload in request headers for Server Components
     // Note: Headers are immutable in Next.js, so we use a custom header
     const requestHeaders = new Headers(request.headers);
+
+    // Remove JWT context headers sent by the caller before writing this
+    // token's own. Most of them are overwritten below whatever the caller
+    // sent, but the page and the record are written only when the token
+    // carries them, so a caller could otherwise supply its own.
+    JWT_CONTEXT_HEADERS.forEach((header) => requestHeaders.delete(header));
+
     requestHeaders.set("x-ampeco-admin-id", payload.admin_id.toString());
     requestHeaders.set("x-ampeco-app-id", payload.app_id.toString());
     requestHeaders.set("x-ampeco-widget-id", payload.widget_id.toString());

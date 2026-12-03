@@ -7,19 +7,21 @@
  */
 
 import "@testing-library/jest-dom";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { EditChargePointForm } from "@/app/edit-charge-point/components/EditChargePointForm";
 
 type Params = Record<string, string | number | boolean>;
 
 const getCalls: { endpoint: string; params: Params }[] = [];
+/** What each endpoint answers, for the tests that need loaded data */
+let getAnswers: Record<string, unknown>;
 let widgetResource: { resource: string; resourceId: string | null };
 let urlParams: URLSearchParams;
 
 jest.mock("@/lib/hooks", () => ({
   useGet: (endpoint: string, params: Params) => {
     getCalls.push({ endpoint, params });
-    return { data: undefined, isLoading: false, error: null };
+    return { data: getAnswers[endpoint], isLoading: false, error: null };
   },
   usePatch: () => ({ mutateAsync: jest.fn(), isPending: false }),
   useWidgetResource: () => ({
@@ -38,15 +40,46 @@ jest.mock("@tanstack/react-query", () => ({
 }));
 
 jest.mock("@ampeco/ampeco-ui", () => ({
-  Button: ({ children }: { children?: React.ReactNode }) => (
-    <button type="button">{children}</button>
+  Button: ({
+    children,
+    onClick,
+  }: {
+    children?: React.ReactNode;
+    onClick?: () => void;
+  }) => (
+    <button type="button" onClick={onClick}>
+      {children}
+    </button>
   ),
   Card: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
-  Input: ({ label }: { label?: string }) => <label>{label}</label>,
-  Select: ({ label, value }: { label?: string; value?: string | null }) => (
+  Input: ({ label, value }: { label?: string; value?: string }) => (
     <label data-testid={label} data-value={value ?? ""}>
       {label}
     </label>
+  ),
+  Select: ({
+    label,
+    value,
+    onChange,
+    options,
+  }: {
+    label?: string;
+    value?: string | null;
+    onChange?: (value: string) => void;
+    options?: { label: string; value: string }[];
+  }) => (
+    <select
+      data-testid={label}
+      data-value={value ?? ""}
+      value={value ?? ""}
+      onChange={(event) => onChange?.(event.target.value)}
+    >
+      {(options ?? []).map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
   ),
   Message: ({ text }: { text?: string }) => <p>{text}</p>,
   Loader: () => <div>loading</div>,
@@ -62,6 +95,7 @@ function detailEndpoint() {
 describe("EditChargePointForm", () => {
   beforeEach(() => {
     getCalls.length = 0;
+    getAnswers = {};
     urlParams = new URLSearchParams();
     widgetResource = { resource: "dashboards", resourceId: null };
   });
@@ -106,5 +140,53 @@ describe("EditChargePointForm", () => {
       "data-value",
       "12"
     );
+  });
+
+  it("should put the fields back on Reset, not empty them, on a resource page", () => {
+    // Reset clears the dropdown, but the page's own charge point stays, so the
+    // form must not be left showing that charge point with nothing in it.
+    widgetResource = { resource: "charge_point", resourceId: "12" };
+    getAnswers["/api/charge-points/v2.0/12"] = {
+      data: { id: 12, name: "ETREL", status: "enabled" },
+    };
+
+    const { getByTestId, getByText } = render(<EditChargePointForm />);
+    expect(getByTestId("Name")).toHaveAttribute("data-value", "ETREL");
+
+    fireEvent.click(getByText("Reset"));
+
+    expect(getByTestId("Select Charge Point")).toHaveAttribute(
+      "data-value",
+      "12"
+    );
+    expect(getByTestId("Name")).toHaveAttribute("data-value", "ETREL");
+    expect(getByTestId("Status")).toHaveAttribute("data-value", "enabled");
+  });
+
+  it("should empty the fields on Reset when nothing holds the charge point", () => {
+    // Picked from the dropdown on a dashboard, Reset drops the selection
+    // itself, so the fields go with it.
+    getAnswers["/api/charge-points/v2.0"] = {
+      data: [{ id: 5, name: "ETREL", status: "enabled" }],
+      links: {},
+    };
+    getAnswers["/api/charge-points/v2.0/5"] = {
+      data: { id: 5, name: "ETREL", status: "enabled" },
+    };
+
+    const { getByTestId, getByText, queryByTestId } = render(
+      <EditChargePointForm />
+    );
+    fireEvent.change(getByTestId("Select Charge Point"), {
+      target: { value: "5" },
+    });
+
+    fireEvent.click(getByText("Reset"));
+
+    expect(getByTestId("Select Charge Point")).toHaveAttribute(
+      "data-value",
+      ""
+    );
+    expect(queryByTestId("Name")).toBeNull();
   });
 });
