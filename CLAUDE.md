@@ -327,6 +327,19 @@ REQUIRE_IMPERSONATION=true
 
 `PageHeightReporter` in `app/layout.tsx` tells AMPECO how tall the page is, so a widget whose **Height** is `auto` fits its content instead of falling back to the browser's 150 px. It covers every page; a page needs no code of its own for it, and must not report a height it did not earn.
 
+### ❌ A Page That Styles Itself
+
+```tsx
+// ❌ Bad: the page sets what the template already sets, in the wrong values,
+// and pads itself inside the padding the back office already applied
+<div className="p-4 font-sans text-slate-500">{children}</div>
+
+// ✅ Good: the page inherits the back office styling and leaves spacing alone
+<div>{children}</div>
+```
+
+`app/globals.css` gives every page Nunito Sans at 14 px, the back office's grey scale and its dark mode colours. Write `gray-*` for greys, never `slate-*`: the slate scale is defined under Tailwind's `gray` name, so `text-gray-500` is already `#64748b`. Never load a font from Google — the bundler drops a remote `@import`, so the font is simply never fetched. Serve it with `next/font`, as `app/layout.tsx` does.
+
 ### ❌ Client-Side Data Fetching
 
 ```typescript

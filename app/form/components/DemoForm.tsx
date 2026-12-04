@@ -340,7 +340,7 @@ export function DemoForm() {
           showFooter={false}
           showDivider={false}
         >
-          <pre className="bg-gray-50 p-4 rounded-lg overflow-auto text-sm">
+          <pre className="bg-gray-50 dark:bg-gray-900 p-4 rounded-lg overflow-auto text-sm">
             {JSON.stringify(submittedData, null, 2)}
           </pre>
         </Card>

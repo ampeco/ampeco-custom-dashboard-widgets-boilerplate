@@ -1,31 +1,68 @@
 @import "tailwindcss";
 
+/**
+ * The back office's grey scale (Tailwind's slate), under Tailwind's `gray`
+ * name.
+ *
+ * Renaming the scale rather than rewriting every `text-gray-500` in the
+ * template also retargets the design system: `@ampeco/ampeco-ui` ships
+ * compiled CSS that reads these same `--color-gray-*` variables, so one
+ * definition moves its components and the template's own classes together.
+ *
+ * These sit outside `@layer` on purpose. The design system defines the same
+ * variables inside `@layer theme`, and an unlayered declaration wins over a
+ * layered one whatever order the two stylesheets load in.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --color-gray-50: #f8fafc;
+  --color-gray-100: #f1f5f9;
+  --color-gray-200: #e2e8f0;
+  --color-gray-300: #cbd5e1;
+  --color-gray-400: #94a3b8;
+  --color-gray-500: #64748b;
+  --color-gray-600: #475569;
+  --color-gray-700: #334155;
+  --color-gray-800: #1e293b;
+  --color-gray-900: #0f172a;
+  --color-gray-950: #020617;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Tailwind's own `font-sans`, pointed at the typeface the page uses. It
+     named a Geist font the template never loaded. */
+  --font-sans: var(--font-nunito-sans), sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/**
+ * The page itself.
+ *
+ * `html body` rather than `body`: the design system's stylesheet carries its
+ * own unlayered `body` rule and is imported after this file, so a rule of
+ * equal specificity here would lose to it. One element more makes these the
+ * template's own decisions rather than the library's defaults.
+ */
+html body {
+  /* The widget sits in a white card in the back office */
+  background: #ffffff;
+  color: var(--color-gray-500);
+  font-family: var(--font-nunito-sans), sans-serif;
   /* The page reports its own height from the body, and a margin on the body's
      own child would otherwise collapse out of it and go unmeasured: a page
      whose content starts with `my-10` would be reported 80 px short and the
      bottom of it would sit below the frame. */
   display: flow-root;
+}
+
+/**
+ * Dark mode follows the computer's setting, which is what the back office's
+ * default theme ("System") does too. An admin who chose Light or Dark instead
+ * can still see the widget in the other mode: the back office does not tell
+ * the widget which theme is active.
+ */
+@media (prefers-color-scheme: dark) {
+  html body {
+    /* Grey 800 is the colour of the card the widget sits in */
+    background: var(--color-gray-800);
+    color: var(--color-gray-400);
+  }
 }

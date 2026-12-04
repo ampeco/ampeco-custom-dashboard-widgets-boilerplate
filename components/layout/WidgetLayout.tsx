@@ -12,10 +12,8 @@ interface WidgetLayoutProps {
 }
 
 export function WidgetLayout({ children, className = "" }: WidgetLayoutProps) {
-  return (
-    <div className={`p-4 ${className}`}>
-      {children}
-    </div>
-  );
+  // No padding of its own: the back office pads the card the widget sits in,
+  // 24 px from "Apply standard widget padding", and padding here would be
+  // added inside that.
+  return <div className={className}>{children}</div>;
 }
-

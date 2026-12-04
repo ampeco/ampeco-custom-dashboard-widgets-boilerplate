@@ -12,11 +12,12 @@ Step-by-step guide for integrating your custom widget with AMPECO backend.
 6. [Testing](#testing)
 7. [Data Fetching with TanStack Query](#data-fetching-with-tanstack-query)
 8. [Common Integration Patterns](#common-integration-patterns)
-9. [Layout Patterns with Tailwind CSS Grid System](#layout-patterns-with-tailwind-css-grid-system)
-10. [API Endpoint Reference](#api-endpoint-reference)
-11. [Security Best Practices](#security-best-practices)
-12. [Performance Optimization](#performance-optimization)
-13. [Troubleshooting](#troubleshooting)
+9. [Styling](#styling)
+10. [Layout Patterns with Tailwind CSS Grid System](#layout-patterns-with-tailwind-css-grid-system)
+11. [API Endpoint Reference](#api-endpoint-reference)
+12. [Security Best Practices](#security-best-practices)
+13. [Performance Optimization](#performance-optimization)
+14. [Troubleshooting](#troubleshooting)
 
 ## Prerequisites
 
@@ -1148,6 +1149,45 @@ export function CreateChargePointForm() {
   return <form action={handleSubmit}>{/* Form fields */}</form>;
 }
 ```
+
+## Styling
+
+A widget is shown inside a back office card, so it should look like the page around it. The template is set up to do that already; a page you add inherits it and needs no styling of its own.
+
+### Typeface
+
+Pages use **Nunito Sans at 14 px, medium weight**, the back office's own typeface. The widget serves the font files itself: `app/layout.tsx` loads it through `next/font`, which downloads it when the widget is built and serves it from the widget's own origin.
+
+Do not load it from Google Fonts. The design system's own stylesheet opens with such an `@import` and the bundler drops it, so the font is simply never fetched — which is what used to happen. Opening up the Content Security Policy in `next.config.ts` would not help either, because no request is made in the first place. Serve the font instead.
+
+> On a developer's machine the fault is easy to miss: Nunito Sans is often installed locally, so the page looks right while an admin's browser falls back to a system sans-serif.
+
+### Greys
+
+The back office greys are Tailwind's **slate** scale. The template defines that scale under Tailwind's `gray` name in `app/globals.css`, so `text-gray-500` and the design system's own components both land on the back office colour. Write `gray-*`, not `slate-*`.
+
+| Shade | 50        | 100       | 200       | 300       | 400       | 500       | 600       | 700       | 800       | 900       | 950       |
+| ----- | --------- | --------- | --------- | --------- | --------- | --------- | --------- | --------- | --------- | --------- | --------- |
+| Value | `#f8fafc` | `#f1f5f9` | `#e2e8f0` | `#cbd5e1` | `#94a3b8` | `#64748b` | `#475569` | `#334155` | `#1e293b` | `#0f172a` | `#020617` |
+
+Page text is grey 500 (`#64748b`).
+
+### Dark mode
+
+Pages follow the computer's dark mode setting, which is what the back office does under its default theme, **System**. In dark mode the page background becomes grey 800 (`#1e293b`, the colour of the card the widget sits in) and page text becomes grey 400 (`#94a3b8`).
+
+An admin who picked **Light** or **Dark** explicitly, or who is on a tenant with the theme switcher turned off, can still end up seeing the widget in the other mode: the back office does not tell the widget which theme is active. Nothing in the template can currently detect that.
+
+### Padding
+
+**A page adds no padding of its own.** The back office pads the card already — 24 px, from the widget's **Apply standard widget padding** setting, which is on by default. Padding in the page is added inside that one.
+
+| Apply standard widget padding | Space around the page |
+| ----------------------------- | --------------------- |
+| On (default)                  | 24 px                 |
+| Off                           | none                  |
+
+Turn the setting off only for a page that brings its own spacing.
 
 ## Layout Patterns with Tailwind CSS Grid System
 
