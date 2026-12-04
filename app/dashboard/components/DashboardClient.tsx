@@ -83,11 +83,11 @@ export function DashboardClient() {
       activeSessionsError?.message ||
       "Unknown error";
     return (
-      <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-        <h2 className="text-lg font-semibold text-red-800 mb-2">
+      <div className="bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-900 rounded-lg p-4">
+        <h2 className="text-lg font-semibold text-red-800 dark:text-red-200 mb-2">
           Error Loading Dashboard
         </h2>
-        <p className="text-red-700">{errorMessage}</p>
+        <p className="text-red-700 dark:text-red-300">{errorMessage}</p>
       </div>
     );
   }

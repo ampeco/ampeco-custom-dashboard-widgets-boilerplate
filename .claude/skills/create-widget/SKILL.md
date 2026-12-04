@@ -114,7 +114,7 @@ Pages do not report their height either. `PageHeightReporter`, also in `app/layo
 
 Pages do not style themselves either. `app/globals.css` already gives every page the back office's typeface (Nunito Sans, 14 px, medium weight, served by the widget), its grey scale and its dark mode colours. So a generated page:
 
-- sets no font, no text colour and no page background, and never loads a font from Google — the Content Security Policy blocks that request, and the font silently never arrives
+- sets no font, no text colour and no page background, and never loads a font from Google — the bundler drops a remote `@import`, so the font is simply never fetched
 - writes `gray-*` for greys, never `slate-*`. The back office's slate scale is defined under Tailwind's `gray` name, so `text-gray-500` is already the right colour
 - adds no padding around itself. The back office pads the card already, 24 px from **Apply standard widget padding**, and padding in the page is added inside that one
 

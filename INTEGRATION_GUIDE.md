@@ -1158,7 +1158,7 @@ A widget is shown inside a back office card, so it should look like the page aro
 
 Pages use **Nunito Sans at 14 px, medium weight**, the back office's own typeface. The widget serves the font files itself: `app/layout.tsx` loads it through `next/font`, which downloads it when the widget is built and serves it from the widget's own origin.
 
-Do not load it from Google Fonts. The Content Security Policy in `next.config.ts` allows stylesheets and fonts from the widget only, so such a request is blocked and the font silently never arrives — which is what used to happen, because the design system's own stylesheet asks Google for it.
+Do not load it from Google Fonts. The design system's own stylesheet opens with such an `@import` and the bundler drops it, so the font is simply never fetched — which is what used to happen. Opening up the Content Security Policy in `next.config.ts` would not help either, because no request is made in the first place. Serve the font instead.
 
 > On a developer's machine the fault is easy to miss: Nunito Sans is often installed locally, so the page looks right while an admin's browser falls back to a system sans-serif.
 

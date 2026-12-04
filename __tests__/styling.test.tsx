@@ -12,6 +12,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { render } from "@testing-library/react";
 import { WidgetLayout } from "@/components/layout/WidgetLayout";
+import { DashboardLayout } from "@/components/layout/DashboardLayout";
 
 /**
  * The two files, with their comments taken out
@@ -70,11 +71,18 @@ describe("the page itself", () => {
   });
 
   it("should serve the font itself rather than asking Google for it", () => {
-    // The Content Security Policy allows fonts and stylesheets from the widget
-    // only, so a Google Fonts request is blocked and the font never arrives
+    // The design system's stylesheet opens with an `@import` of Google Fonts
+    // for this same font, which the bundler drops, so nothing ever fetches it
     expect(rootLayout).toContain('from "next/font/google"');
     expect(globalsCss).not.toContain("fonts.googleapis.com");
     expect(rootLayout).not.toContain("fonts.googleapis.com");
+  });
+
+  it("should put the font on the element the page inherits from", () => {
+    // Without this the variable is never defined, `font-family` falls back to
+    // a generic sans-serif, and the page loses the typeface altogether while
+    // every other sign of it — the import, the loader call — still reads right
+    expect(rootLayout).toMatch(/<html[^>]*className=\{nunitoSans\.variable\}/);
   });
 
   it("should write the page text in grey 500", () => {
@@ -96,19 +104,21 @@ describe("the page itself", () => {
     expect(globalsCss).toMatch(/^\s*html body\s*\{/m);
     expect(globalsCss).not.toMatch(/^\s*body\s*\{/m);
   });
-
-  it("should not hold itself at the height of the frame", () => {
-    // The page reports its own height, so one held at the frame's height could
-    // only ever grow
-    expect(globalsCss).toContain("min-height: 0");
-  });
 });
 
 describe("page padding", () => {
-  it("should leave the spacing to the back office", () => {
-    // The back office pads the card already — 24 px from "Apply standard
-    // widget padding" — and padding here would be added inside that
+  // The back office pads the card already — 24 px from "Apply standard widget
+  // padding" — and padding here would be added inside that
+  it("should leave the spacing to the back office on a widget page", () => {
     const { container } = render(<WidgetLayout>content</WidgetLayout>);
+
+    expect(container.firstChild).not.toHaveClass("p-4");
+  });
+
+  it("should leave the spacing to the back office on a full page", () => {
+    // This is the layout four of the five example pages use, so it is the one
+    // that decides what a developer sees
+    const { container } = render(<DashboardLayout>content</DashboardLayout>);
 
     expect(container.firstChild).not.toHaveClass("p-4");
   });

@@ -338,7 +338,7 @@ REQUIRE_IMPERSONATION=true
 <div>{children}</div>
 ```
 
-`app/globals.css` gives every page Nunito Sans at 14 px, the back office's grey scale and its dark mode colours. Write `gray-*` for greys, never `slate-*`: the slate scale is defined under Tailwind's `gray` name, so `text-gray-500` is already `#64748b`. Never load a font from Google — the Content Security Policy blocks it and the font silently never arrives.
+`app/globals.css` gives every page Nunito Sans at 14 px, the back office's grey scale and its dark mode colours. Write `gray-*` for greys, never `slate-*`: the slate scale is defined under Tailwind's `gray` name, so `text-gray-500` is already `#64748b`. Never load a font from Google — the bundler drops a remote `@import`, so the font is simply never fetched. Serve it with `next/font`, as `app/layout.tsx` does.
 
 ### ❌ Client-Side Data Fetching
 

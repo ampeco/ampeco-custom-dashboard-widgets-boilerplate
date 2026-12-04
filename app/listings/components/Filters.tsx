@@ -31,7 +31,7 @@ export function Filters({ onFilterChange }: FiltersProps) {
   };
 
   return (
-    <div className="bg-white p-4 rounded-lg border border-gray-200 mb-6">
+    <div className="bg-white dark:bg-gray-900 p-4 rounded-lg border border-gray-200 dark:border-gray-700 mb-6">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Input
           label="Search"

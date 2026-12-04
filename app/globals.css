@@ -51,10 +51,6 @@ html body {
      whose content starts with `my-10` would be reported 80 px short and the
      bottom of it would sit below the frame. */
   display: flow-root;
-  /* The design system gives the body a minimum height of its container. A
-     page is measured from the body, so one held at the height of the frame
-     could only ever grow. */
-  min-height: 0;
 }
 
 /**
