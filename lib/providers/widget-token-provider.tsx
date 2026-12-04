@@ -111,7 +111,7 @@ export function WidgetTokenProvider({
 
   if (timedOut) {
     return (
-      <div className="p-4">
+      <div>
         <Message text="JWT token is required. Please ensure the widget is loaded from AMPECO backend." />
       </div>
     );

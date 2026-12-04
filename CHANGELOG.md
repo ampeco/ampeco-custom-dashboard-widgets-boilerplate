@@ -81,6 +81,14 @@ An existing deployment needs no change to keep working after this update. Adding
 
 ### Changed
 
+- **Widget pages look like the back office page around them.** The base stylesheet was still the Next.js starter file, so the page a widget showed was styled unlike everything near it. Nothing a fork wrote itself changes; the template's own base styling does
+  - **Typeface**: pages use Nunito Sans at 14 px, medium weight, the back office's own. The widget serves the font files itself, through `next/font` in `app/layout.tsx`. The design system's stylesheet asks Google Fonts for the same font with an `@import`, and the template's Content Security Policy blocks that request — so the font never arrived, and the page fell back to a system sans-serif. It looked right on a developer's machine only because Nunito Sans is often installed locally. The Arial declaration and the references to a Geist font the template never loaded are gone
+  - **Greys**: the back office's slate scale replaces Tailwind's default greys — grey 500 is `#64748b`, not `#6b7280`. It is defined under Tailwind's own `gray` name in `app/globals.css`, so `text-gray-500` in the template and the design system's compiled CSS both land on the back office colour. Write `gray-*` for greys, not `slate-*`
+  - **Page text** is grey 500, where it was `#171717`
+  - **Dark mode** follows the computer's setting, as the back office does under its default theme ("System"). The page background becomes grey 800 (`#1e293b`, the colour of the card the widget sits in) where it became `#0a0a0a`, and page text becomes grey 400 (`#94a3b8`). The template's own elements switch over too, not only the design system's components. An admin who chose Light or Dark explicitly can still see the widget in the other mode: the back office does not tell the widget which theme is active
+  - **Padding**: a page adds none of its own. The back office already pads the card, 24 px from **Apply standard widget padding**, and the template's 16 px was added inside that for a total of 40. With the setting on a page now has 24 px around it rather than 40; with it off, none rather than 16
+  - These rules use an `html body` selector. The design system ships its own unlayered `body` rule and its stylesheet is imported second, so an equally specific rule in the template would lose to it
+
 - `getAmpecoConfig()` returns `requireImpersonation`, and `getRequireImpersonation()` reads the setting. A value other than `true` or `false` is rejected rather than ignored
 - With `REQUIRE_IMPERSONATION=true`, a token passed to `getApiService().request()` through the `jwtToken` option is used only when it is the token the middleware verified for that request: that token's claim is the only one the widget has checked
 - `CLAUDE.md` and the integration guide no longer describe `Bearer {api_token}` as a header the template sends, and state what impersonation off means for the data an admin sees

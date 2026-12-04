@@ -99,6 +99,7 @@ Explain to the user how to register their widget in AMPECO:
    - **URL**: `https://your-domain.com/{route-name}`
    - **Width**: Full width or 1/3 (the only two the back office offers)
    - **Height**: `auto`, so the widget is shown at the height its page reports
+   - **Apply standard widget padding**: leave on. It gives the page the back office's own 24 px, and a generated page adds no padding of its own
    - **Resource Type**: Dashboard, Charge Point, User, etc.
 4. **Enable impersonation** if the widget needs user-scoped data filtering
 5. **Add to a dashboard** to see it in action
@@ -110,6 +111,12 @@ Explain to the user how to register their widget in AMPECO:
 Pages do not check for the JWT themselves. `WidgetTokenProvider` in `app/layout.tsx` renders a page's content only once the widget has a token (from the URL or by postMessage), and shows the "JWT token is required" message otherwise. Fetch data in Client Components with the hooks from `@/lib/hooks`: with postMessage delivery a page has no token while it renders on the server.
 
 Pages do not report their height either. `PageHeightReporter`, also in `app/layout.tsx`, tells AMPECO how tall the page is so a widget set to Height "auto" fits its content. A generated page needs no code for it, and must not give its own layout a minimum height of the window: a page held at the window's height can only ever grow.
+
+Pages do not style themselves either. `app/globals.css` already gives every page the back office's typeface (Nunito Sans, 14 px, medium weight, served by the widget), its grey scale and its dark mode colours. So a generated page:
+
+- sets no font, no text colour and no page background, and never loads a font from Google — the Content Security Policy blocks that request, and the font silently never arrives
+- writes `gray-*` for greys, never `slate-*`. The back office's slate scale is defined under Tailwind's `gray` name, so `text-gray-500` is already the right colour
+- adds no padding around itself. The back office pads the card already, 24 px from **Apply standard widget padding**, and padding in the page is added inside that one
 
 ### Dashboard Template
 
