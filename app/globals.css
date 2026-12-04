@@ -23,4 +23,9 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+  /* The page reports its own height from the body, and a margin on the body's
+     own child would otherwise collapse out of it and go unmeasured: a page
+     whose content starts with `my-10` would be reported 80 px short and the
+     bottom of it would sit below the frame. */
+  display: flow-root;
 }

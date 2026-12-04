@@ -201,11 +201,12 @@ A widget is shown in an iframe whose height the back office sets. With a number 
 { "type": "ampeco:embed-card:resize", "height": 840 }
 ```
 
-`PageHeightReporter` in `app/layout.tsx` sends this to the tenant origin for every page of the template — once the page has loaded, whenever its content changes height, and when the window is resized. A page needs no code of its own for it. AMPECO rounds the height up to a whole pixel and caps it at 3,000 px.
+`PageHeightReporter` in `app/layout.tsx` sends this to the tenant origin for every page of the template — as soon as the page can be measured, whenever its content changes height, whenever the page's elements change (a dropdown or a date picker opening, for instance), and when the window is resized. A page needs no code of its own for it. AMPECO rounds the height up to a whole pixel and caps it at 3,000 px.
 
 Two things to keep in mind when building a page:
 
 - **Never give a page a minimum height of the window** (`min-h-screen`), or anything else that stretches it to the frame it is in. Such a page reports whatever height the frame already has, so the widget can grow but never shrink back.
+- **Space a page's outermost element with padding, not a margin.** The height is measured from `document.body`, and a margin on the body's own child collapses out of the body rather than counting towards it: a page whose outermost element uses `my-10` is reported 80 px short and its last control sits below the bottom of the frame. The template's own `app/globals.css` gives the body `display: flow-root`, which contains those margins; keep that rule if you replace the stylesheet.
 - **`auto` needs an AMPECO version that accepts the message.** A version that does not accept it ignores it, and the widget stays at the height the back office gave it — so on an older tenant, set a height in pixels.
 
 ### CORS Configuration

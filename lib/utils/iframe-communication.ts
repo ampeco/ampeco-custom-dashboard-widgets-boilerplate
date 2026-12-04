@@ -47,10 +47,10 @@ export function sendPageHeight(origin: string): void {
 /**
  * Tells AMPECO how tall this page is, and again whenever that changes
  *
- * The height is sent once the page has loaded, whenever the content changes
- * height, and when the window is resized. A height equal to the one last sent
- * is not sent again: the observer fires on every layout change, and most of
- * them leave the page the same height.
+ * The height is sent as soon as the page can be measured, again whenever the
+ * content changes height or the DOM changes, and when the window is resized. A
+ * height equal to the one last sent is not sent again: the observers fire on
+ * every layout change, and most of them leave the page the same height.
  *
  * @param origin AMPECO tenant origin, the same one the token is asked for
  * @returns A function that stops reporting
@@ -61,8 +61,15 @@ export function observePageHeight(origin: string): () => void {
   }
 
   let lastSent: number | null = null;
+  let stopped = false;
 
   const report = () => {
+    // A mutation arriving just before this page goes away has already asked
+    // for the next frame, and that frame runs after the cleanup below
+    if (stopped) {
+      return;
+    }
+
     const height = pageHeight();
     if (height === lastSent) {
       return;
@@ -72,6 +79,8 @@ export function observePageHeight(origin: string): () => void {
     sendPageHeight(origin);
   };
 
+  // A ResizeObserver reports once as soon as it starts observing, which is
+  // already the first height. This covers a browser without one.
   if (document.readyState === "complete") {
     report();
   } else {
@@ -86,10 +95,45 @@ export function observePageHeight(origin: string): () => void {
     typeof ResizeObserver === "undefined" ? null : new ResizeObserver(report);
   observer?.observe(document.body);
 
+  // A ResizeObserver only reports elements changing size, and an open dropdown
+  // or date picker is positioned absolutely: it lengthens what the page
+  // scrolls over without changing the size of anything. So the DOM is watched
+  // as well, or a widget set to Height "auto" would cut the open menu off at
+  // the height the page had while it was closed. Several mutations usually
+  // arrive for one change, so the reports they raise are coalesced.
+  let scheduled = false;
+  const reportSoon = () => {
+    if (scheduled) {
+      return;
+    }
+
+    scheduled = true;
+
+    const run = () => {
+      scheduled = false;
+      report();
+    };
+
+    if (typeof requestAnimationFrame === "undefined") {
+      run();
+      return;
+    }
+
+    requestAnimationFrame(run);
+  };
+
+  const mutations =
+    typeof MutationObserver === "undefined"
+      ? null
+      : new MutationObserver(reportSoon);
+  mutations?.observe(document.body, { childList: true, subtree: true });
+
   return () => {
+    stopped = true;
     window.removeEventListener("load", report);
     window.removeEventListener("resize", report);
     observer?.disconnect();
+    mutations?.disconnect();
   };
 }
 
