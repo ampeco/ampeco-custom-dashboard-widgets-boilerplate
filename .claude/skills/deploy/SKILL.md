@@ -33,15 +33,17 @@ Ask the user which platform they want to use. If they haven't chosen yet, recomm
 
 If the user is deploying for the first time or wants to use the deploy button:
 
-1. The repo includes a deploy button in README.md
-2. Guide them to customize the button URL with their repo info:
-   - Replace `YOUR_USERNAME` with their GitHub username/org
-   - Replace `ampeco-custom-widget-template` with their repo name
+1. The repo includes a deploy button in README.md, pointing at `ampeco/ampeco-custom-dashboard-widgets-boilerplate`
+2. If they are deploying a fork, guide them to customize the button URL with their repo info:
+   - Replace `ampeco` with their GitHub username/org
+   - Replace `ampeco-custom-dashboard-widgets-boilerplate` with their repo name
 
 **Deploy Button URL structure:**
 ```
-https://vercel.com/new/clone?repository-url=https://github.com/{username}/{repo}&env=AMPECO_BASE_DOMAIN,AMPECO_API_TOKEN,WIDGET_ORIGIN,REQUIRE_IMPERSONATION
+https://vercel.com/new/clone?repository-url=https://github.com/{username}/{repo}&env=AMPECO_BASE_DOMAIN,AMPECO_API_TOKEN
 ```
+
+`WIDGET_ORIGIN` is not in that list: the deployment's address does not exist until the first deploy has finished. Add it in Step 3 afterwards and deploy again.
 
 If the tenant issued the API token as an ID and a secret rather than a single value, swap `AMPECO_API_TOKEN` in that `env` list for `AMPECO_CLIENT_ID,AMPECO_CLIENT_SECRET`.
 

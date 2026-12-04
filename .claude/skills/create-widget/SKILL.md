@@ -27,7 +27,7 @@ Ask the user these questions using `AskUserQuestion`:
 - **Dashboard** - Full page with KPI cards and charts (uses DashboardLayout)
 - **Listing** - Paginated data table with search/filter (uses DashboardLayout + SmartTable)
 - **Form** - Create or edit resources with validation (uses DashboardLayout + react-hook-form)
-- **Widget** - Compact single metric widget for 1/3 or 2/3 width display (uses WidgetLayout)
+- **Widget** - Compact single metric widget for 1/3 width display (uses WidgetLayout)
 
 **Question 2**: What data should this widget display?
 
@@ -97,7 +97,8 @@ Explain to the user how to register their widget in AMPECO:
 3. **Create a new widget** with:
    - **Name**: A descriptive name for the widget
    - **URL**: `https://your-domain.com/{route-name}`
-   - **Width**: 1/3, 2/3, or Full (depending on widget type)
+   - **Width**: Full width or 1/3 (the only two the back office offers)
+   - **Height**: `auto`, so the widget is shown at the height its page reports
    - **Resource Type**: Dashboard, Charge Point, User, etc.
 4. **Enable impersonation** if the widget needs user-scoped data filtering
 5. **Add to a dashboard** to see it in action
@@ -107,6 +108,8 @@ Explain to the user how to register their widget in AMPECO:
 ## Templates
 
 Pages do not check for the JWT themselves. `WidgetTokenProvider` in `app/layout.tsx` renders a page's content only once the widget has a token (from the URL or by postMessage), and shows the "JWT token is required" message otherwise. Fetch data in Client Components with the hooks from `@/lib/hooks`: with postMessage delivery a page has no token while it renders on the server.
+
+Pages do not report their height either. `PageHeightReporter`, also in `app/layout.tsx`, tells AMPECO how tall the page is so a widget set to Height "auto" fits its content. A generated page needs no code for it, and must not give its own layout a minimum height of the window: a page held at the window's height can only ever grow.
 
 ### Dashboard Template
 
@@ -536,17 +539,14 @@ export function {Name}Form({ initialData, id }: {Name}FormProps) {
 /**
  * {Name} Widget Page
  *
- * Single metric widget with auto-refresh (for 1/3 or 2/3 width display)
+ * Single metric widget with auto-refresh (for 1/3 width display)
  */
 
 "use client";
 
-import { useEffect } from "react";
 import { useGet } from "@/lib/hooks";
 import { WidgetLayout } from "@/components/layout/WidgetLayout";
 import { Card, Loader, Message } from "@ampeco/ampeco-ui";
-import { autoAdjustHeight } from "@/lib/utils/iframe-communication";
-import { getAmpecoBaseDomain } from "@/lib/config/ampeco";
 import { FIRST_PAGE_CURSOR, formatPageCount } from "@/lib/utils/cursor";
 
 export default function {Name}Page() {
@@ -565,13 +565,6 @@ export default function {Name}Page() {
   // A cursor answer has no total: this is what the first page holds, stated as
   // `100+` when a next page follows.
   const count = formatPageCount(response);
-
-  useEffect(() => {
-    const baseDomain = getAmpecoBaseDomain();
-    if (baseDomain) {
-      autoAdjustHeight(`https://${baseDomain}`);
-    }
-  }, []);
 
   return (
     <WidgetLayout>
