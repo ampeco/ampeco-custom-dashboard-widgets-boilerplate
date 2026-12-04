@@ -6,12 +6,9 @@
 
 "use client";
 
-import { useEffect } from "react";
 import { useGet } from "@/lib/hooks";
 import { WidgetLayout } from "@/components/layout/WidgetLayout";
 import { Card, Loader, Message } from "@ampeco/ampeco-ui";
-import { autoAdjustHeight } from "@/lib/utils/iframe-communication";
-import { getAmpecoBaseDomain } from "@/lib/config/ampeco";
 import { FIRST_PAGE_CURSOR, formatPageCount } from "@/lib/utils/cursor";
 
 export default function WidgetPage() {
@@ -43,13 +40,8 @@ export default function WidgetPage() {
   // first page holds, and adds a `+` when a next page follows: `100+`.
   const activeSessions = formatPageCount(sessionsResponse);
 
-  useEffect(() => {
-    // Auto-adjust iframe height
-    const baseDomain = getAmpecoBaseDomain();
-    if (baseDomain) {
-      autoAdjustHeight(`https://${baseDomain}`);
-    }
-  }, []);
+  // The height of this page is reported to AMPECO by `PageHeightReporter` in
+  // the root layout, which covers every page of the template.
 
   return (
     <WidgetLayout>

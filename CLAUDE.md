@@ -314,6 +314,19 @@ Authorization: Bearer ${apiToken}:${jwtToken}
 REQUIRE_IMPERSONATION=true
 ```
 
+### ❌ A Page Stretched to the Frame It Sits In
+
+```tsx
+// ❌ Bad: the page is always as tall as the iframe, so the height it reports
+// is the height it already has. The widget can grow and never shrink back
+<div className="min-h-screen p-4">{children}</div>
+
+// ✅ Good: the page is as tall as its content
+<div className="p-4">{children}</div>
+```
+
+`PageHeightReporter` in `app/layout.tsx` tells AMPECO how tall the page is, so a widget whose **Height** is `auto` fits its content instead of falling back to the browser's 150 px. It covers every page; a page needs no code of its own for it, and must not report a height it did not earn.
+
 ### ❌ Client-Side Data Fetching
 
 ```typescript

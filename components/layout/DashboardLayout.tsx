@@ -19,8 +19,10 @@ export function DashboardLayout({
 }: DashboardLayoutProps) {
   const token = searchParams ? getTokenFromSearchParams(searchParams) : null;
 
+  // No minimum height: the page reports its own height to AMPECO, and a page
+  // held at the height of the window could only ever grow.
   return (
-    <div className="min-h-screen p-4">
+    <div className="p-4">
       <MainNavigation token={token} />
       <div className="mt-4">{children}</div>
     </div>

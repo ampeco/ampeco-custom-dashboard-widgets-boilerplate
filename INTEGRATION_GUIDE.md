@@ -36,15 +36,15 @@ Before integrating your widget, ensure you have:
 3. Create a new custom widget
 4. Fill in the following:
 
-   | Field                                    | Value                            | Description                                                                 |
-   | ---------------------------------------- | -------------------------------- | --------------------------------------------------------------------------- |
-   | **Name**                                 | Your Widget Name                 | Human-readable name for the widget                                          |
-   | **URL to embed**                         | `https://your-widget.com/`       | The page address. AMPECO adds the token itself and fills in no placeholders |
-   | **Width**                                | Full width or 1/3                | Widget width in dashboard                                                   |
-   | **Height**                               | Fixed height in pixels or "auto" | Fixed height in pixels or auto                                              |
-   | **Sandbox options**                      | See below                        | iframe sandbox attributes                                                   |
-   | **Enable admin user impersonation**      | ✅ Enabled                       | Allow JWT for API calls                                                     |
-   | **Impersonation token delivery channel** | postMessage (recommended)        | How the JWT reaches the widget, see [Token Delivery](#token-delivery)       |
+   | Field                                    | Value                         | Description                                                                                                     |
+   | ---------------------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
+   | **Name**                                 | Your Widget Name              | Human-readable name for the widget                                                                              |
+   | **URL to embed**                         | `https://your-widget.com/`    | The page address. AMPECO adds the token itself and fills in no placeholders                                     |
+   | **Width**                                | Full width or 1/3             | Widget width in dashboard                                                                                       |
+   | **Height**                               | `auto`, or a height in pixels | With `auto` the widget is shown at the height its page reports, up to 3,000 px. See [Page Height](#page-height) |
+   | **Sandbox options**                      | See below                     | iframe sandbox attributes                                                                                       |
+   | **Enable admin user impersonation**      | ✅ Enabled                    | Allow JWT for API calls                                                                                         |
+   | **Impersonation token delivery channel** | postMessage (recommended)     | How the JWT reaches the widget, see [Token Delivery](#token-delivery)                                           |
 
 ### Step 2: Configure Sandbox Options
 
@@ -192,6 +192,22 @@ if (context?.resource === "charge_point" && context.resourceId) {
 ```
 
 A token issued before AMPECO sent these claims carries neither, so a widget that needs a record should say what to do when there is none rather than assume one.
+
+### Page Height
+
+A widget is shown in an iframe whose height the back office sets. With a number in the **Height** field, that is the height, and content taller than it scrolls inside the frame. With `auto`, the browser has no height to use and falls back to its own default of 150 px, so the page says how tall it is instead:
+
+```json
+{ "type": "ampeco:embed-card:resize", "height": 840 }
+```
+
+`PageHeightReporter` in `app/layout.tsx` sends this to the tenant origin for every page of the template — as soon as the page can be measured, whenever its content changes height, whenever the page's elements change (a dropdown or a date picker opening, for instance), and when the window is resized. A page needs no code of its own for it. AMPECO rounds the height up to a whole pixel and caps it at 3,000 px.
+
+Two things to keep in mind when building a page:
+
+- **Never give a page a minimum height of the window** (`min-h-screen`), or anything else that stretches it to the frame it is in. Such a page reports whatever height the frame already has, so the widget can grow but never shrink back.
+- **Space a page's outermost element with padding, not a margin.** The height is measured from `document.body`, and a margin on the body's own child collapses out of the body rather than counting towards it: a page whose outermost element uses `my-10` is reported 80 px short and its last control sits below the bottom of the frame. The template's own `app/globals.css` gives the body `display: flow-root`, which contains those margins; keep that rule if you replace the stylesheet.
+- **`auto` needs an AMPECO version that accepts the message.** A version that does not accept it ignores it, and the widget stays at the height the back office gave it — so on an older tenant, set a height in pixels.
 
 ### CORS Configuration
 
