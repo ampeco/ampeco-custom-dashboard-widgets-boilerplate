@@ -1,6 +1,6 @@
 {
   "name": "ampeco-custom-dashboard-widgets-boilerplate",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Template for building AMPECO custom widgets",
   "license": "MIT",
   "engines": {
